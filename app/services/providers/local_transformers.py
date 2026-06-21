@@ -16,6 +16,7 @@ class LocalTransformersProvider(BaseProvider):
         self._tokenizers: dict[str, Any] = {}
         self._models: dict[str, Any] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._global_load_lock = asyncio.Lock()
         if self._settings.hf_home:
             os.environ["HF_HOME"] = self._settings.hf_home
         if self._settings.hf_token and not os.environ.get("HF_TOKEN"):
@@ -57,20 +58,23 @@ class LocalTransformersProvider(BaseProvider):
         async with lock:
             if model_name in self._tokenizers and model_name in self._models:
                 return self._tokenizers[model_name], self._models[model_name]
-            try:
-                tokenizer = await asyncio.to_thread(
-                    AutoTokenizer.from_pretrained,
-                    model_name,
-                    token=self._settings.hf_token,
-                )
-                loaded_model = await asyncio.to_thread(
-                    AutoModelForCausalLM.from_pretrained,
-                    model_name,
-                    torch_dtype=torch.float32,
-                    token=self._settings.hf_token,
-                )
-            except Exception as exc:  # noqa: BLE001
-                raise ProviderError(f"Local transformers load failed for '{model_name}': {exc}") from exc
+            async with self._global_load_lock:
+                if model_name in self._tokenizers and model_name in self._models:
+                    return self._tokenizers[model_name], self._models[model_name]
+                try:
+                    tokenizer = await asyncio.to_thread(
+                        AutoTokenizer.from_pretrained,
+                        model_name,
+                        token=self._settings.hf_token,
+                    )
+                    loaded_model = await asyncio.to_thread(
+                        AutoModelForCausalLM.from_pretrained,
+                        model_name,
+                        torch_dtype=torch.float32,
+                        token=self._settings.hf_token,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    raise ProviderError(f"Local transformers load failed for '{model_name}': {exc}") from exc
 
             loaded_model.eval()
             self._tokenizers[model_name] = tokenizer
