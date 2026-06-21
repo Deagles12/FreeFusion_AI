@@ -15,6 +15,9 @@ Deagles AI is a FastAPI multi-model assistant that:
 - bilingual web UI: English and Ukrainian
 - three built-in palettes: black, coffee, green
 - streaming API endpoint for progress events
+- live progress bar and request-stage tracking
+- request debug mode with live console
+- recent request log history in the UI
 - Telegram bot runner
 - configurable model registry in `config/models.json`
 - provider adapters for Ollama, OpenRouter, and Gemini
@@ -55,6 +58,8 @@ The web app now includes:
 - runtime diagnostics panel
 - configured model registry panel
 - quick action chips
+- debug slider for per-request tracing
+- recent request history
 
 Supported slash commands in the UI:
 
@@ -66,6 +71,7 @@ Supported slash commands in the UI:
 - `/lang en|uk`
 - `/cache on|off`
 - `/raw on|off`
+- `/debug on|off`
 - `/clear`
 - `/ask your prompt`
 

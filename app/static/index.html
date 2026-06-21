@@ -77,6 +77,14 @@
                 <span data-i18n="raw_toggle">Show worker outputs</span>
               </label>
 
+              <label class="toggle-card" for="debug-toggle">
+                <span data-i18n="debug_toggle">Debug mode</span>
+                <span class="switch">
+                  <input id="debug-toggle" type="checkbox" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+
               <button id="submit-button" type="submit" data-i18n="run_button">Run council</button>
             </div>
 
@@ -119,12 +127,37 @@
             </div>
             <div id="models-summary" class="stack-list"></div>
           </article>
+
+          <article class="card utility-card">
+            <div class="card-head">
+              <h2 data-i18n="request_history_title">Recent requests</h2>
+              <span class="pill" id="history-pill">0</span>
+            </div>
+            <div id="history-summary" class="stack-list"></div>
+          </article>
         </aside>
       </section>
 
       <section id="status" class="status hidden"></section>
 
       <section id="result" class="result hidden">
+        <article class="card hidden" id="progress-card">
+          <div class="card-head">
+            <h2 data-i18n="progress_title">Request progress</h2>
+            <span class="pill" id="progress-percent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <div class="progress-stages">
+            <span class="progress-stage" data-stage-marker="queued">Queued</span>
+            <span class="progress-stage" data-stage-marker="workers">Workers</span>
+            <span class="progress-stage" data-stage-marker="judge">Judge</span>
+            <span class="progress-stage" data-stage-marker="done">Done</span>
+          </div>
+          <p id="progress-text" class="utility-copy">Waiting for request.</p>
+        </article>
+
         <div class="summary-grid">
           <article class="card">
             <h2 data-i18n="final_answer_title">Final answer</h2>
@@ -163,6 +196,11 @@
         <article class="card hidden" id="workers-card">
           <h2 data-i18n="workers_title">Worker outputs</h2>
           <div id="worker-results" class="worker-grid"></div>
+        </article>
+
+        <article class="card hidden" id="debug-card">
+          <h2 data-i18n="live_console_title">Live console</h2>
+          <pre id="debug-console" class="console-block"></pre>
         </article>
       </section>
     </main>

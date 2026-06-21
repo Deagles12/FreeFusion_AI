@@ -42,6 +42,13 @@ def create_app() -> FastAPI:
         checker = RuntimeDiagnostics(settings)
         return await checker.collect()
 
+    @app.get("/api/logs/recent")
+    async def recent_logs(request: Request, limit: int = 15):
+        services: AppServices = request.app.state.services
+        normalized_limit = max(1, min(limit, 50))
+        logs = await services.store.recent_request_logs(normalized_limit)
+        return {"logs": [item.model_dump() for item in logs]}
+
     @app.post("/api/chat")
     async def chat(payload: ChatRequest, request: Request):
         services: AppServices = request.app.state.services

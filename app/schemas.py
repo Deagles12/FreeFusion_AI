@@ -16,6 +16,7 @@ class ChatRequest(BaseModel):
     mode: Mode = Mode.BALANCED
     use_cache: bool = True
     include_raw_outputs: bool = True
+    debug: bool = False
 
 
 class ModelDescriptor(BaseModel):
@@ -92,3 +93,19 @@ class ChatResponse(BaseModel):
 class StreamEvent(BaseModel):
     event: str
     data: dict[str, Any]
+
+
+class RecentRequestLog(BaseModel):
+    id: int
+    prompt: str
+    mode: str
+    cached: bool
+    status: str
+    confidence: float | None = None
+    judge_strategy: str | None = None
+    judge_model: str | None = None
+    debug_enabled: bool = False
+    duration_ms: int | None = None
+    worker_count: int = 0
+    successful_workers: int = 0
+    created_at: str

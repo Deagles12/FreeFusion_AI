@@ -1,4 +1,5 @@
 from functools import lru_cache
+import logging
 from pathlib import Path
 
 from pydantic import field_validator
@@ -15,9 +16,11 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 21600
     request_timeout_seconds: int = 45
     per_model_daily_default_limit: int = 200
+    log_level: str = "INFO"
 
     database_path: str = "data/freefusion.db"
     models_config_path: str = "config/models.json"
+    log_file_path: str = "data/app.log"
 
     ollama_base_url: str = "http://localhost:11434"
 
@@ -71,8 +74,23 @@ class Settings(BaseSettings):
     def static_dir(self) -> Path:
         return self.base_dir / "app" / "static"
 
+    @property
+    def log_file(self) -> Path:
+        path = Path(self.log_file_path)
+        return path if path.is_absolute() else self.base_dir / path
+
     def ensure_directories(self) -> None:
         self.db_file.parent.mkdir(parents=True, exist_ok=True)
+        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def normalize_log_level(cls, value):
+        if isinstance(value, str):
+            normalized = value.strip().upper()
+            if normalized in {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"}:
+                return normalized
+        return "INFO"
 
 
 @lru_cache

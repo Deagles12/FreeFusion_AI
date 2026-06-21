@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from app.config import Settings, get_settings
 from app.services.judge import JudgeService
+from app.services.logging_setup import configure_logging
 from app.services.model_registry import ModelRegistry
 from app.services.orchestrator import Orchestrator
 from app.services.providers.gemini import GeminiProvider
@@ -19,6 +20,7 @@ class AppServices:
 
 async def build_services(settings: Settings | None = None) -> AppServices:
     settings = settings or get_settings()
+    configure_logging(settings)
     store = SQLiteStore(settings.db_file)
     await store.initialize()
     registry = ModelRegistry(settings.models_file, settings.allow_paid_models)
@@ -30,4 +32,3 @@ async def build_services(settings: Settings | None = None) -> AppServices:
     judge = JudgeService(registry, providers)
     orchestrator = Orchestrator(settings, store, registry, providers, judge)
     return AppServices(store=store, registry=registry, orchestrator=orchestrator)
-
