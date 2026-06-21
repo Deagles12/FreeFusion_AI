@@ -8,6 +8,8 @@ from app.services.orchestrator import Orchestrator
 from app.services.providers.gemini import GeminiProvider
 from app.services.providers.ollama import OllamaProvider
 from app.services.providers.openrouter import OpenRouterProvider
+from app.services.reliability import ReliabilityService
+from app.services.routing import RoutingService
 from app.services.sqlite_store import SQLiteStore
 
 
@@ -30,5 +32,7 @@ async def build_services(settings: Settings | None = None) -> AppServices:
         "gemini": GeminiProvider(settings),
     }
     judge = JudgeService(registry, providers)
-    orchestrator = Orchestrator(settings, store, registry, providers, judge)
+    router = RoutingService(settings, registry)
+    reliability = ReliabilityService(settings)
+    orchestrator = Orchestrator(settings, store, registry, providers, judge, router, reliability)
     return AppServices(store=store, registry=registry, orchestrator=orchestrator)

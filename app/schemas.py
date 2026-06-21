@@ -11,12 +11,26 @@ class Mode(str, Enum):
     LOCAL = "local"
 
 
+class QueryType(str, Enum):
+    REASONING = "reasoning"
+    CODING = "coding"
+    FACTUAL = "factual"
+    CREATIVE = "creative"
+
+
+class Complexity(str, Enum):
+    SIMPLE = "simple"
+    NORMAL = "normal"
+    HARD = "hard"
+
+
 class ChatRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
     mode: Mode = Mode.BALANCED
     use_cache: bool = True
     include_raw_outputs: bool = True
     debug: bool = False
+    token_budget: int | None = Field(default=None, ge=256, le=50000)
 
 
 class ModelDescriptor(BaseModel):
@@ -34,6 +48,11 @@ class ModelDescriptor(BaseModel):
     max_tokens: int = 900
     daily_limit: int | None = None
     system_prompt: str | None = None
+    quality_score: float = Field(default=0.7, ge=0.0, le=1.0)
+    speed_score: float = Field(default=0.7, ge=0.0, le=1.0)
+    cost_score: float = Field(default=0.9, ge=0.0, le=1.0)
+    reliability_score: float = Field(default=0.7, ge=0.0, le=1.0)
+    specialties: list[QueryType] = Field(default_factory=list)
 
     def supports_mode(self, mode: Mode) -> bool:
         return mode in self.modes
@@ -56,6 +75,9 @@ class WorkerResponse(BaseModel):
     error: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    attempts: int = 1
+    routed_score: float | None = None
+    skipped_reason: str | None = None
 
 
 class Citation(BaseModel):
@@ -65,11 +87,36 @@ class Citation(BaseModel):
     excerpt: str
 
 
+class UsedFact(BaseModel):
+    text: str
+    source_model_id: str
+    source_label: str
+    support_count: int = 1
+
+
+class RoutingDecision(BaseModel):
+    requested_mode: Mode
+    selected_mode: Mode
+    query_type: QueryType
+    complexity: Complexity
+    selected_model_ids: list[str] = Field(default_factory=list)
+    selected_model_labels: list[str] = Field(default_factory=list)
+    target_worker_count: int = 0
+    estimated_total_tokens: int = 0
+    token_budget: int = 0
+    downgraded_from: list[Mode] = Field(default_factory=list)
+    rationale: list[str] = Field(default_factory=list)
+    model_scores: dict[str, float] = Field(default_factory=dict)
+
+
 class JudgeDecision(BaseModel):
     strategy: str
     summary: str
     confidence: float = Field(ge=0.0, le=1.0)
     final_answer: str
+    used_facts: list[UsedFact] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
+    rejected_parts: list[str] = Field(default_factory=list)
     contradictions: list[str] = Field(default_factory=list)
     rankings: list[str] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
@@ -82,6 +129,9 @@ class ChatResponse(BaseModel):
     confidence: float
     judge_summary: str
     final_answer: str
+    used_facts: list[UsedFact] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
+    rejected_parts: list[str] = Field(default_factory=list)
     contradictions: list[str] = Field(default_factory=list)
     rankings: list[str] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)

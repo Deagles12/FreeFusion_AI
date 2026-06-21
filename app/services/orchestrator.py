@@ -2,17 +2,22 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from app.config import Settings
-from app.schemas import ChatRequest, ChatResponse, Mode, ModelDescriptor, StreamEvent, WorkerResponse
+from app.schemas import ChatRequest, ChatResponse, JudgeDecision, Mode, ModelDescriptor, StreamEvent, WorkerResponse
 from app.services.judge import JudgeService
 from app.services.model_registry import ModelRegistry
 from app.services.prompts import worker_prompt
 from app.services.providers.base import BaseProvider
+from app.services.reliability import ReliabilityService
+from app.services.routing import RoutingService
 from app.services.sqlite_store import SQLiteStore
 from app.utils import stable_hash
+
+
+Emitter = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
 class Orchestrator:
@@ -23,21 +28,48 @@ class Orchestrator:
         registry: ModelRegistry,
         providers: dict[str, BaseProvider],
         judge: JudgeService,
+        router: RoutingService,
+        reliability: ReliabilityService,
     ):
         self._settings = settings
         self._store = store
         self._registry = registry
         self._providers = providers
         self._judge = judge
+        self._router = router
+        self._reliability = reliability
         self._logger = logging.getLogger("deagles.orchestrator")
 
     async def chat(self, request: ChatRequest) -> ChatResponse:
-        workers = self._registry.list_workers(request.mode)
-        if not workers:
-            raise ValueError(f"No worker models are enabled for mode '{request.mode.value}'.")
+        return await self._execute_request(request, emit=None)
 
+    async def stream_chat(self, request: ChatRequest) -> AsyncIterator[str]:
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
+
+        async def emit(event_name: str, payload: dict[str, Any]) -> None:
+            await queue.put(self._serialize_event(event_name, payload))
+
+        async def runner() -> None:
+            try:
+                await self._execute_request(request, emit=emit)
+            except Exception as exc:  # noqa: BLE001
+                await emit("error", {"detail": str(exc)})
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(runner())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                yield item
+        finally:
+            await task
+
+    async def _execute_request(self, request: ChatRequest, emit: Emitter | None) -> ChatResponse:
         started_at = time.perf_counter()
-        cache_key = self._build_cache_key(request, workers)
+        cache_key = self._build_cache_key(request)
         if request.use_cache:
             cached = await self._store.get_cache(cache_key)
             if cached:
@@ -56,6 +88,23 @@ class Orchestrator:
                     worker_count=0,
                     successful_workers=0,
                 )
+                if emit:
+                    await emit("cache_hit", {"request_id": request_id, "message": "Cached response returned."})
+                    await emit("progress", {"request_id": request_id, "percent": 100, "stage": "done", "message": "Cache hit."})
+                    await emit(
+                        "final",
+                        cached.model_copy(
+                            update={
+                                "cached": True,
+                                "metadata": {
+                                    **cached.metadata,
+                                    "request_id": request_id,
+                                    "duration_ms": duration_ms,
+                                    "debug_enabled": request.debug,
+                                },
+                            }
+                        ).model_dump(),
+                    )
                 self._logger.info("request_id=%s cache_hit mode=%s", request_id, request.mode.value)
                 return cached.model_copy(
                     update={
@@ -72,273 +121,221 @@ class Orchestrator:
         request_id = await self._store.create_request_log(
             request.prompt, request.mode.value, False, request.debug
         )
-        self._logger.info(
-            "request_id=%s started mode=%s workers=%s debug=%s",
-            request_id,
-            request.mode.value,
-            len(workers),
-            request.debug,
-        )
-        worker_results = await self._run_workers(workers, request.prompt, request.mode, request_id)
-        self._logger.info("request_id=%s worker_phase_completed", request_id)
-        judge_decision = await self._judge.evaluate(request.prompt, request.mode, worker_results)
-        duration_ms = int((time.perf_counter() - started_at) * 1000)
-        response = self._build_response(
-            request,
-            workers,
-            worker_results,
-            judge_decision,
-            cached=False,
-            request_id=request_id,
-            duration_ms=duration_ms,
-        )
-        successful_workers = len([item for item in worker_results if item.status == "ok"])
-
-        await self._store.finalize_request_log(
-            request_id=request_id,
-            final_answer=response.final_answer,
-            confidence=response.confidence,
-            judge_strategy=judge_decision.strategy,
-            judge_model=response.judge_model,
-            status="completed",
-            duration_ms=duration_ms,
-            worker_count=len(workers),
-            successful_workers=successful_workers,
-        )
+        final_response = await self._run_with_fallback(request, request_id, started_at, emit)
         if request.use_cache:
-            await self._store.set_cache(cache_key, response, self._settings.cache_ttl_seconds)
-        self._logger.info(
-            "request_id=%s completed duration_ms=%s confidence=%.2f strategy=%s",
-            request_id,
-            duration_ms,
-            response.confidence,
-            judge_decision.strategy,
-        )
-        return response
+            await self._store.set_cache(cache_key, final_response, self._settings.cache_ttl_seconds)
+        return final_response
 
-    async def stream_chat(self, request: ChatRequest) -> AsyncIterator[str]:
-        workers = self._registry.list_workers(request.mode)
-        if not workers:
-            raise ValueError(f"No worker models are enabled for mode '{request.mode.value}'.")
+    async def _run_with_fallback(
+        self,
+        request: ChatRequest,
+        request_id: int,
+        started_at: float,
+        emit: Emitter | None,
+    ) -> ChatResponse:
+        attempted_modes: list[Mode] = []
+        current_mode = request.mode
+        all_worker_results: list[WorkerResponse] = []
 
-        started_at = time.perf_counter()
-        cache_key = self._build_cache_key(request, workers)
-        if request.use_cache:
-            cached = await self._store.get_cache(cache_key)
-            if cached:
-                request_id = await self._store.create_request_log(
-                    request.prompt, request.mode.value, True, request.debug
-                )
-                duration_ms = int((time.perf_counter() - started_at) * 1000)
-                await self._store.finalize_request_log(
-                    request_id=request_id,
-                    final_answer=cached.final_answer,
-                    confidence=cached.confidence,
-                    judge_strategy="cache_hit",
-                    judge_model=cached.judge_model,
-                    status="completed",
-                    duration_ms=duration_ms,
-                    worker_count=0,
-                    successful_workers=0,
-                )
-                self._logger.info("request_id=%s cache_hit mode=%s", request_id, request.mode.value)
-                yield self._progress_event(request_id, 100, "done", "Cache hit.")
-                if request.debug:
-                    yield self._debug_event(
-                        request_id,
-                        "cache_hit",
-                        {"mode": request.mode.value, "duration_ms": duration_ms},
-                    )
-                yield self._serialize_event(
-                    "final",
-                    cached.model_copy(
-                        update={
-                            "cached": True,
-                            "metadata": {
-                                **cached.metadata,
-                                "request_id": request_id,
-                                "duration_ms": duration_ms,
-                                "debug_enabled": request.debug,
-                            },
-                        }
-                    ).model_dump(),
-                )
-                return
+        if emit:
+            await emit("started", {"request_id": request_id, "mode": request.mode.value, "worker_count": 0, "models": []})
+            await emit("progress", {"request_id": request_id, "percent": 4, "stage": "queued", "message": "Request accepted."})
 
-        request_id = await self._store.create_request_log(
-            request.prompt, request.mode.value, False, request.debug
-        )
-        self._logger.info(
-            "request_id=%s started mode=%s workers=%s debug=%s",
-            request_id,
-            request.mode.value,
-            len(workers),
-            request.debug,
-        )
-        yield self._serialize_event(
-            "started",
-            {
-                "request_id": request_id,
-                "mode": request.mode.value,
-                "worker_count": len(workers),
-                "models": [item.id for item in workers],
-            },
-        )
-        yield self._progress_event(request_id, 8, "queued", "Request accepted.")
-        if request.debug:
-            yield self._debug_event(
-                request_id,
-                "request_started",
-                {
-                    "mode": request.mode.value,
-                    "worker_models": [item.id for item in workers],
-                    "use_cache": request.use_cache,
-                },
+        while True:
+            route, workers, judge_model = self._router.plan(
+                prompt=request.prompt,
+                requested_mode=current_mode,
+                token_budget=request.token_budget,
+                downgraded_from=attempted_modes,
             )
-
-        worker_results: list[WorkerResponse] = []
-        tasks = [
-            asyncio.create_task(self._run_worker(model, request.prompt, request.mode, request_id))
-            for model in workers
-        ]
-        yield self._progress_event(request_id, 16, "workers", "Workers launched.")
-        completed_count = 0
-        total_workers = len(workers)
-        for task in asyncio.as_completed(tasks):
-            result = await task
-            worker_results.append(result)
-            completed_count += 1
-            self._logger.info(
-                "request_id=%s worker_result model=%s status=%s latency_ms=%s",
-                request_id,
-                result.model_id,
-                result.status,
-                result.latency_ms,
-            )
-            yield self._serialize_event("worker_result", result.model_dump())
-            progress = 16 + int((completed_count / max(total_workers, 1)) * 58)
-            yield self._progress_event(
-                request_id,
-                progress,
-                "workers",
-                f"Workers completed: {completed_count}/{total_workers}",
-            )
-            if request.debug:
-                yield self._debug_event(
-                    request_id,
-                    "worker_result",
+            if emit:
+                await emit(
+                    "debug",
                     {
-                        "model_id": result.model_id,
-                        "status": result.status,
-                        "latency_ms": result.latency_ms,
-                        "error": result.error,
-                        "prompt_tokens": result.prompt_tokens,
-                        "completion_tokens": result.completion_tokens,
+                        "request_id": request_id,
+                        "step": "routing",
+                        "payload": route.model_dump(mode="json"),
+                        "timestamp_ms": int(time.time() * 1000),
                     },
                 )
 
-        yield self._progress_event(request_id, 82, "judge", "Judge evaluating worker outputs.")
-        if request.debug:
-            yield self._debug_event(
+            if not workers:
+                next_mode = self._reliability.next_mode(current_mode)
+                if next_mode is None:
+                    duration_ms = int((time.perf_counter() - started_at) * 1000)
+                    response = self._build_response(
+                        request=request,
+                        response_mode=current_mode,
+                        worker_results=all_worker_results,
+                        judge_decision=JudgeDecision(
+                            strategy="routing_failure",
+                            summary="No workers available after routing and downgrade checks.",
+                            confidence=0.0,
+                            final_answer="No eligible worker models remained after routing and budget checks.",
+                            used_facts=[],
+                            conflicts=[],
+                            rejected_parts=[],
+                            contradictions=[],
+                            rankings=[],
+                            citations=[],
+                            judge_model=judge_model.id if judge_model else None,
+                        ),
+                        cached=False,
+                        request_id=request_id,
+                        duration_ms=duration_ms,
+                        route=route,
+                        attempted_modes=attempted_modes + [current_mode],
+                    )
+                    await self._finalize_request_log(request_id, response, duration_ms, "failed", all_worker_results)
+                    if emit:
+                        await emit("progress", {"request_id": request_id, "percent": 100, "stage": "done", "message": "Routing failed."})
+                        await emit("final", response.model_dump())
+                    return response
+
+                attempted_modes.append(current_mode)
+                current_mode = next_mode
+                if emit:
+                    await emit(
+                        "debug",
+                        {
+                            "request_id": request_id,
+                            "step": "downgrade",
+                            "payload": {"reason": "no_workers", "next_mode": current_mode.value},
+                            "timestamp_ms": int(time.time() * 1000),
+                        },
+                    )
+                continue
+
+            self._logger.info(
+                "request_id=%s route mode=%s query_type=%s complexity=%s models=%s estimated_tokens=%s budget=%s",
                 request_id,
-                "judge_started",
-                {"worker_results": len(worker_results)},
-            )
-        judge_decision = await self._judge.evaluate(request.prompt, request.mode, worker_results)
-        self._logger.info(
-            "request_id=%s judge_completed strategy=%s confidence=%.2f",
-            request_id,
-            judge_decision.strategy,
-            judge_decision.confidence,
-        )
-        yield self._serialize_event(
-            "judge",
-            {
-                "request_id": request_id,
-                "strategy": judge_decision.strategy,
-                "summary": judge_decision.summary,
-                "confidence": judge_decision.confidence,
-                "judge_model": judge_decision.judge_model,
-            },
-        )
-        if request.debug:
-            yield self._debug_event(
-                request_id,
-                "judge_completed",
-                {
-                    "strategy": judge_decision.strategy,
-                    "rankings": judge_decision.rankings,
-                    "contradictions": judge_decision.contradictions,
-                },
+                current_mode.value,
+                route.query_type.value,
+                route.complexity.value,
+                route.selected_model_ids,
+                route.estimated_total_tokens,
+                route.token_budget,
             )
 
-        duration_ms = int((time.perf_counter() - started_at) * 1000)
-        response = self._build_response(
-            request,
-            workers,
-            worker_results,
-            judge_decision,
-            cached=False,
-            request_id=request_id,
-            duration_ms=duration_ms,
-        )
-        successful_workers = len([item for item in worker_results if item.status == "ok"])
-        await self._store.finalize_request_log(
-            request_id=request_id,
-            final_answer=response.final_answer,
-            confidence=response.confidence,
-            judge_strategy=judge_decision.strategy,
-            judge_model=response.judge_model,
-            status="completed",
-            duration_ms=duration_ms,
-            worker_count=len(workers),
-            successful_workers=successful_workers,
-        )
-        if request.use_cache:
-            await self._store.set_cache(cache_key, response, self._settings.cache_ttl_seconds)
-        yield self._progress_event(request_id, 100, "done", "Final answer ready.")
-        if request.debug:
-            yield self._debug_event(
-                request_id,
-                "request_completed",
-                {
-                    "duration_ms": duration_ms,
-                    "successful_workers": successful_workers,
-                    "worker_count": len(workers),
-                },
-            )
-        yield self._serialize_event("final", response.model_dump())
+            if emit:
+                await emit(
+                    "started",
+                    {
+                        "request_id": request_id,
+                        "mode": current_mode.value,
+                        "worker_count": len(workers),
+                        "models": [item.id for item in workers],
+                    },
+                )
+                await emit(
+                    "progress",
+                    {
+                        "request_id": request_id,
+                        "percent": 10,
+                        "stage": "queued",
+                        "message": f"Routed to {len(workers)} model(s) for {route.query_type.value}.",
+                    },
+                )
 
-    def _build_response(
-        self,
-        request: ChatRequest,
-        workers: list[ModelDescriptor],
-        worker_results: list[WorkerResponse],
-        judge_decision,
-        cached: bool,
-        request_id: int,
-        duration_ms: int,
-    ) -> ChatResponse:
-        return ChatResponse(
-            mode=request.mode,
-            cached=cached,
-            confidence=judge_decision.confidence,
-            judge_summary=judge_decision.summary,
-            final_answer=judge_decision.final_answer,
-            contradictions=judge_decision.contradictions,
-            rankings=judge_decision.rankings,
-            citations=judge_decision.citations,
-            worker_results=worker_results if request.include_raw_outputs else [],
-            judge_model=judge_decision.judge_model,
-            metadata={
-                "request_id": request_id,
-                "duration_ms": duration_ms,
-                "debug_enabled": request.debug,
-                "worker_count": len(workers),
-                "successful_workers": len([item for item in worker_results if item.status == "ok"]),
-                "judge_strategy": judge_decision.strategy,
-            },
-        )
+            worker_results = await self._run_workers(
+                workers=workers,
+                prompt=request.prompt,
+                mode=current_mode,
+                request_id=request_id,
+                emit=emit,
+                score_map=route.model_scores,
+            )
+            all_worker_results.extend(worker_results)
+            successful_workers = len([item for item in worker_results if item.status == "ok"])
+
+            if self._reliability.should_downgrade(current_mode, successful_workers):
+                next_mode = self._reliability.next_mode(current_mode)
+                if next_mode is not None:
+                    attempted_modes.append(current_mode)
+                    self._logger.warning(
+                        "request_id=%s downgrade from=%s to=%s successful_workers=%s",
+                        request_id,
+                        current_mode.value,
+                        next_mode.value,
+                        successful_workers,
+                    )
+                    if emit:
+                        await emit(
+                            "debug",
+                            {
+                                "request_id": request_id,
+                                "step": "downgrade",
+                                "payload": {
+                                    "reason": "low_success",
+                                    "from_mode": current_mode.value,
+                                    "to_mode": next_mode.value,
+                                    "successful_workers": successful_workers,
+                                },
+                                "timestamp_ms": int(time.time() * 1000),
+                            },
+                        )
+                        await emit(
+                            "progress",
+                            {
+                                "request_id": request_id,
+                                "percent": 22,
+                                "stage": "queued",
+                                "message": f"Downgrading to {next_mode.value} after worker failures.",
+                            },
+                        )
+                    current_mode = next_mode
+                    continue
+
+            judge_decision = await self._judge.evaluate(request.prompt, current_mode, worker_results)
+            duration_ms = int((time.perf_counter() - started_at) * 1000)
+            response = self._build_response(
+                request=request,
+                response_mode=current_mode,
+                worker_results=all_worker_results,
+                judge_decision=judge_decision,
+                cached=False,
+                request_id=request_id,
+                duration_ms=duration_ms,
+                route=route.model_copy(update={"downgraded_from": attempted_modes}),
+                attempted_modes=attempted_modes + [current_mode],
+            )
+            await self._finalize_request_log(
+                request_id=request_id,
+                response=response,
+                duration_ms=duration_ms,
+                status="degraded_completed" if attempted_modes else "completed",
+                worker_results=all_worker_results,
+            )
+            if emit:
+                await emit(
+                    "judge",
+                    {
+                        "request_id": request_id,
+                        "strategy": judge_decision.strategy,
+                        "summary": judge_decision.summary,
+                        "confidence": judge_decision.confidence,
+                        "judge_model": judge_decision.judge_model,
+                    },
+                )
+                await emit(
+                    "progress",
+                    {
+                        "request_id": request_id,
+                        "percent": 100,
+                        "stage": "done",
+                        "message": "Final answer synthesized.",
+                    },
+                )
+                await emit("final", response.model_dump())
+            self._logger.info(
+                "request_id=%s completed mode=%s duration_ms=%s confidence=%.2f strategy=%s",
+                request_id,
+                current_mode.value,
+                duration_ms,
+                response.confidence,
+                judge_decision.strategy,
+            )
+            return response
 
     async def _run_workers(
         self,
@@ -346,9 +343,56 @@ class Orchestrator:
         prompt: str,
         mode: Mode,
         request_id: int,
+        emit: Emitter | None,
+        score_map: dict[str, float],
     ) -> list[WorkerResponse]:
-        tasks = [self._run_worker(model, prompt, mode, request_id) for model in workers]
-        return await asyncio.gather(*tasks)
+        tasks = [
+            asyncio.create_task(self._run_worker(model, prompt, mode, request_id, score_map.get(model.id)))
+            for model in workers
+        ]
+        results: list[WorkerResponse] = []
+        completed_count = 0
+        for task in asyncio.as_completed(tasks):
+            result = await task
+            results.append(result)
+            completed_count += 1
+            self._logger.info(
+                "request_id=%s worker_result model=%s status=%s attempts=%s latency_ms=%s routed_score=%.2f",
+                request_id,
+                result.model_id,
+                result.status,
+                result.attempts,
+                result.latency_ms,
+                result.routed_score or 0.0,
+            )
+            if emit:
+                await emit("worker_result", result.model_dump())
+                await emit(
+                    "progress",
+                    {
+                        "request_id": request_id,
+                        "percent": 18 + int((completed_count / max(len(workers), 1)) * 56),
+                        "stage": "workers",
+                        "message": f"Workers completed: {completed_count}/{len(workers)}",
+                    },
+                )
+                if result.error or result.skipped_reason:
+                    await emit(
+                        "debug",
+                        {
+                            "request_id": request_id,
+                            "step": "worker_result",
+                            "payload": {
+                                "model_id": result.model_id,
+                                "status": result.status,
+                                "attempts": result.attempts,
+                                "error": result.error,
+                                "skipped_reason": result.skipped_reason,
+                            },
+                            "timestamp_ms": int(time.time() * 1000),
+                        },
+                    )
+        return results
 
     async def _run_worker(
         self,
@@ -356,6 +400,7 @@ class Orchestrator:
         prompt: str,
         mode: Mode,
         request_id: int,
+        routed_score: float | None,
     ) -> WorkerResponse:
         provider = self._providers.get(model.provider)
         if not provider:
@@ -365,6 +410,21 @@ class Orchestrator:
                 provider=model.provider,
                 status="error",
                 error=f"Provider '{model.provider}' is not registered.",
+                routed_score=routed_score,
+            )
+            await self._store.log_model_result(request_id, result)
+            return result
+
+        allowed, circuit_reason = self._reliability.can_attempt(model.id)
+        if not allowed:
+            result = WorkerResponse(
+                model_id=model.id,
+                label=model.label,
+                provider=model.provider,
+                status="skipped",
+                error="Circuit breaker is open for this model.",
+                skipped_reason=circuit_reason,
+                routed_score=routed_score,
             )
             await self._store.log_model_result(request_id, result)
             return result
@@ -377,20 +437,25 @@ class Orchestrator:
                 provider=model.provider,
                 status="skipped",
                 error=f"Daily limit reached for model '{model.id}'.",
+                skipped_reason="daily_limit",
+                routed_score=routed_score,
             )
             await self._store.log_model_result(request_id, result)
             return result
 
         await self._store.increment_model_usage(model.id)
         start = time.perf_counter()
-        try:
-            provider_result = await provider.generate(
+        provider_result, attempts, last_error = await self._reliability.call_with_retry(
+            model.id,
+            lambda: provider.generate(
                 model=model,
                 prompt=prompt,
                 system_prompt=model.system_prompt or worker_prompt(mode),
                 json_mode=False,
-            )
-            latency_ms = int((time.perf_counter() - start) * 1000)
+            ),
+        )
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        if provider_result is not None:
             result = WorkerResponse(
                 model_id=model.id,
                 label=model.label,
@@ -400,54 +465,96 @@ class Orchestrator:
                 latency_ms=latency_ms,
                 prompt_tokens=provider_result.prompt_tokens,
                 completion_tokens=provider_result.completion_tokens,
+                attempts=attempts,
+                routed_score=routed_score,
             )
-        except Exception as exc:
-            latency_ms = int((time.perf_counter() - start) * 1000)
+        else:
             result = WorkerResponse(
                 model_id=model.id,
                 label=model.label,
                 provider=model.provider,
                 status="error",
                 latency_ms=latency_ms,
-                error=str(exc),
+                error=str(last_error) if last_error else "Unknown model failure.",
+                attempts=attempts,
+                routed_score=routed_score,
             )
 
         await self._store.log_model_result(request_id, result)
         return result
 
-    def _build_cache_key(self, request: ChatRequest, workers: list[ModelDescriptor]) -> str:
+    async def _finalize_request_log(
+        self,
+        request_id: int,
+        response: ChatResponse,
+        duration_ms: int,
+        status: str,
+        worker_results: list[WorkerResponse],
+    ) -> None:
+        await self._store.finalize_request_log(
+            request_id=request_id,
+            final_answer=response.final_answer,
+            confidence=response.confidence,
+            judge_strategy=response.metadata.get("judge_strategy", ""),
+            judge_model=response.judge_model,
+            status=status,
+            duration_ms=duration_ms,
+            worker_count=len(worker_results),
+            successful_workers=len([item for item in worker_results if item.status == "ok"]),
+        )
+
+    def _build_response(
+        self,
+        request: ChatRequest,
+        response_mode: Mode,
+        worker_results: list[WorkerResponse],
+        judge_decision: JudgeDecision,
+        cached: bool,
+        request_id: int,
+        duration_ms: int,
+        route,
+        attempted_modes: list[Mode],
+    ) -> ChatResponse:
+        return ChatResponse(
+            mode=response_mode,
+            cached=cached,
+            confidence=judge_decision.confidence,
+            judge_summary=judge_decision.summary,
+            final_answer=judge_decision.final_answer,
+            used_facts=judge_decision.used_facts,
+            conflicts=judge_decision.conflicts,
+            rejected_parts=judge_decision.rejected_parts,
+            contradictions=judge_decision.conflicts,
+            rankings=judge_decision.rankings,
+            citations=judge_decision.citations,
+            worker_results=worker_results if request.include_raw_outputs else [],
+            judge_model=judge_decision.judge_model,
+            metadata={
+                "request_id": request_id,
+                "duration_ms": duration_ms,
+                "debug_enabled": request.debug,
+                "judge_strategy": judge_decision.strategy,
+                "requested_mode": request.mode.value,
+                "effective_mode": response_mode.value,
+                "attempted_modes": [item.value for item in attempted_modes],
+                "routing": route.model_dump(mode="json") if hasattr(route, "model_dump") else route,
+                "worker_count": len(worker_results),
+                "successful_workers": len([item for item in worker_results if item.status == "ok"]),
+                "token_budget": route.token_budget if hasattr(route, "token_budget") else request.token_budget,
+            },
+        )
+
+    def _build_cache_key(self, request: ChatRequest) -> str:
         return stable_hash(
             [
                 request.prompt,
                 request.mode.value,
-                ",".join(item.id for item in workers),
                 str(request.include_raw_outputs),
                 str(request.debug),
+                str(request.token_budget or ""),
             ]
         )
 
     def _serialize_event(self, event_name: str, payload: dict[str, Any]) -> str:
         event = StreamEvent(event=event_name, data=payload)
         return json.dumps(event.model_dump(), ensure_ascii=False) + "\n"
-
-    def _progress_event(self, request_id: int, percent: int, stage: str, message: str) -> str:
-        return self._serialize_event(
-            "progress",
-            {
-                "request_id": request_id,
-                "percent": max(0, min(100, percent)),
-                "stage": stage,
-                "message": message,
-            },
-        )
-
-    def _debug_event(self, request_id: int, step: str, payload: dict[str, Any]) -> str:
-        return self._serialize_event(
-            "debug",
-            {
-                "request_id": request_id,
-                "step": step,
-                "payload": payload,
-                "timestamp_ms": int(time.time() * 1000),
-            },
-        )

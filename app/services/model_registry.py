@@ -20,8 +20,8 @@ class ModelRegistry:
     def all_models(self) -> list[ModelDescriptor]:
         return list(self._models)
 
-    def list_workers(self, mode: Mode) -> list[ModelDescriptor]:
-        candidates = [
+    def candidate_workers(self, mode: Mode) -> list[ModelDescriptor]:
+        return [
             item
             for item in self._models
             if item.enabled
@@ -30,6 +30,9 @@ class ModelRegistry:
             and (self._allow_paid_models or item.free_tier_only)
             and (mode != Mode.LOCAL or item.is_local)
         ]
+
+    def list_workers(self, mode: Mode) -> list[ModelDescriptor]:
+        candidates = self.candidate_workers(mode)
         target = self.MODE_TARGETS[mode]
         return candidates[:target] if len(candidates) > target else candidates
 

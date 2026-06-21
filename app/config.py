@@ -17,6 +17,14 @@ class Settings(BaseSettings):
     request_timeout_seconds: int = 45
     per_model_daily_default_limit: int = 200
     log_level: str = "INFO"
+    token_budget_fast: int = 2200
+    token_budget_balanced: int = 4200
+    token_budget_deep: int = 7600
+    token_budget_local: int = 5200
+    retry_max_attempts: int = 2
+    retry_backoff_ms: int = 350
+    circuit_breaker_threshold: int = 3
+    circuit_breaker_cooldown_seconds: int = 300
 
     database_path: str = "data/freefusion.db"
     models_config_path: str = "config/models.json"

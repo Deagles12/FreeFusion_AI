@@ -46,7 +46,9 @@ def build_judge_prompt(user_prompt: str, mode: Mode, worker_results: list[Worker
             '  "summary": "short verdict",',
             '  "confidence": 0.0,',
             '  "final_answer": "best merged answer for the user",',
-            '  "contradictions": ["list of important conflicts"],',
+            '  "used_facts": [{"text": "fact", "source_model_id": "worker-id"}],',
+            '  "conflicts": ["list of important conflicts"],',
+            '  "rejected_parts": ["parts not used because weak or conflicting"],',
             '  "rankings": ["best_model_id", "second_model_id"],',
             '  "citations": [',
             '    {"model_id": "worker-id", "reason": "why this source mattered", "excerpt": "short excerpt"}',
@@ -54,6 +56,7 @@ def build_judge_prompt(user_prompt: str, mode: Mode, worker_results: list[Worker
             "}",
             "Confidence must be a number from 0 to 1.",
             "Citations must stay short.",
+            "used_facts must contain short factual fragments grounded in worker answers.",
         ]
     )
     return "\n".join(lines)

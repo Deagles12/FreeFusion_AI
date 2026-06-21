@@ -13,7 +13,12 @@
       "priority": 10,
       "temperature": 0.3,
       "max_tokens": 900,
-      "daily_limit": 1000
+      "daily_limit": 1000,
+      "quality_score": 0.78,
+      "speed_score": 0.68,
+      "cost_score": 0.98,
+      "reliability_score": 0.82,
+      "specialties": ["reasoning", "factual"]
     },
     {
       "id": "ollama-qwen25",
@@ -28,7 +33,12 @@
       "priority": 20,
       "temperature": 0.2,
       "max_tokens": 900,
-      "daily_limit": 1000
+      "daily_limit": 1000,
+      "quality_score": 0.82,
+      "speed_score": 0.73,
+      "cost_score": 0.98,
+      "reliability_score": 0.84,
+      "specialties": ["coding", "reasoning"]
     },
     {
       "id": "ollama-gemma3",
@@ -43,7 +53,12 @@
       "priority": 30,
       "temperature": 0.4,
       "max_tokens": 900,
-      "daily_limit": 1000
+      "daily_limit": 1000,
+      "quality_score": 0.72,
+      "speed_score": 0.78,
+      "cost_score": 0.99,
+      "reliability_score": 0.79,
+      "specialties": ["creative", "factual"]
     },
     {
       "id": "ollama-judge",
@@ -58,7 +73,12 @@
       "priority": 5,
       "temperature": 0.1,
       "max_tokens": 1400,
-      "daily_limit": 1000
+      "daily_limit": 1000,
+      "quality_score": 0.8,
+      "speed_score": 0.7,
+      "cost_score": 0.98,
+      "reliability_score": 0.84,
+      "specialties": ["reasoning", "factual", "coding"]
     },
     {
       "id": "openrouter-free-worker",
@@ -73,7 +93,12 @@
       "priority": 40,
       "temperature": 0.3,
       "max_tokens": 900,
-      "daily_limit": 150
+      "daily_limit": 150,
+      "quality_score": 0.75,
+      "speed_score": 0.82,
+      "cost_score": 0.9,
+      "reliability_score": 0.7,
+      "specialties": ["coding", "factual"]
     },
     {
       "id": "gemini-worker",
@@ -88,7 +113,12 @@
       "priority": 50,
       "temperature": 0.3,
       "max_tokens": 900,
-      "daily_limit": 250
+      "daily_limit": 250,
+      "quality_score": 0.79,
+      "speed_score": 0.86,
+      "cost_score": 0.88,
+      "reliability_score": 0.76,
+      "specialties": ["factual", "creative"]
     }
   ]
 }

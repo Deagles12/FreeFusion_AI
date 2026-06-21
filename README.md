@@ -22,6 +22,9 @@ Deagles AI is a FastAPI multi-model assistant that:
 - configurable model registry in `config/models.json`
 - provider adapters for Ollama, OpenRouter, and Gemini
 - judge stage with heuristic fallback and citations
+- routing intelligence for query classification and dynamic model selection
+- judge v2 with fragment synthesis, used facts, conflicts, and rejected parts
+- retry, circuit breaker, token budgets, and automatic mode downgrade
 - SQLite cache, request logs, and per-model daily usage counters
 - runtime diagnostics endpoint
 - slash-command control center in the UI
@@ -60,6 +63,27 @@ The web app now includes:
 - quick action chips
 - debug slider for per-request tracing
 - recent request history
+
+## Orchestration core
+
+The backend now adds three control layers before returning an answer:
+
+- routing intelligence:
+  classifies prompts as `reasoning`, `coding`, `factual`, or `creative`
+  estimates task complexity as `simple`, `normal`, or `hard`
+  scores models by quality, speed, cost, reliability, and specialty fit
+  selects `1`, `2-3`, or `4+` workers depending on difficulty and mode cap
+
+- judge v2:
+  compares worker outputs at chunk level
+  synthesizes a final answer from supported fragments
+  returns `used_facts`, `conflicts`, and `rejected_parts`
+
+- cost and reliability control:
+  token budget per request
+  retry policy
+  circuit breaker for unstable models
+  automatic downgrade chain `deep -> balanced -> fast -> local`
 
 Supported slash commands in the UI:
 
