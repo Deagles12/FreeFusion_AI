@@ -138,6 +138,8 @@ const translations = {
       ollama: "Ollama executable",
       docker: "Docker executable",
       ollama_api_reachable: "Ollama API",
+      routing_ready: "Routing ready",
+      local_transformers: "Local transformers",
       openrouter_configured: "OpenRouter key",
       gemini_configured: "Gemini key",
       telegram_configured: "Telegram token",
@@ -267,6 +269,8 @@ const translations = {
       ollama: "Виконуваний файл Ollama",
       docker: "Виконуваний файл Docker",
       ollama_api_reachable: "Ollama API",
+      routing_ready: "Готовність маршрутизації",
+      local_transformers: "Локальні transformers",
       openrouter_configured: "Ключ OpenRouter",
       gemini_configured: "Ключ Gemini",
       telegram_configured: "Токен Telegram",
@@ -594,6 +598,8 @@ function renderRuntimeSummary(diagnostics) {
     [labels.ollama, diagnostics.executables.ollama ? yes : no],
     [labels.docker, diagnostics.executables.docker ? yes : no],
     [labels.ollama_api_reachable, diagnostics.services.ollama_api_reachable ? yes : no],
+    [labels.routing_ready, diagnostics.services.routing_ready ? yes : no],
+    [labels.local_transformers, diagnostics.providers?.local_transformers?.available ? yes : no],
     [labels.openrouter_configured, diagnostics.api_keys.openrouter_configured ? yes : no],
     [labels.gemini_configured, diagnostics.api_keys.gemini_configured ? yes : no],
     [labels.telegram_configured, diagnostics.api_keys.telegram_configured ? yes : no],
@@ -629,6 +635,17 @@ function renderDiagnosticsCard(diagnostics) {
     renderKeyValueTile(labels.ollama_api_reachable, diagnostics.services.ollama_api_reachable ? yes : no),
   );
   diagnosticsContent.appendChild(
+    renderKeyValueTile(labels.routing_ready, diagnostics.services.routing_ready ? yes : no),
+  );
+  diagnosticsContent.appendChild(
+    renderKeyValueTile(
+      labels.local_transformers,
+      diagnostics.providers?.local_transformers?.available
+        ? yes
+        : diagnostics.providers?.local_transformers?.reason || no,
+    ),
+  );
+  diagnosticsContent.appendChild(
     renderKeyValueTile(labels.openrouter_configured, diagnostics.api_keys.openrouter_configured ? yes : no),
   );
   diagnosticsContent.appendChild(
@@ -637,6 +654,13 @@ function renderDiagnosticsCard(diagnostics) {
   diagnosticsContent.appendChild(
     renderKeyValueTile(labels.telegram_configured, diagnostics.api_keys.telegram_configured ? yes : no),
   );
+  Object.entries(diagnostics.providers || {}).forEach(([provider, state]) => {
+    if (provider === "local_transformers") {
+      return;
+    }
+    const value = state.available ? yes : state.reason || no;
+    diagnosticsContent.appendChild(renderKeyValueTile(provider, value));
+  });
   diagnosticsCard.classList.remove("hidden");
   resultBox.classList.remove("hidden");
 }

@@ -36,13 +36,15 @@ class ModelRegistry:
         target = self.MODE_TARGETS[mode]
         return candidates[:target] if len(candidates) > target else candidates
 
-    def get_judge(self, mode: Mode) -> ModelDescriptor | None:
+    def get_judge(self, mode: Mode, available_providers: set[str] | None = None) -> ModelDescriptor | None:
         for item in self._models:
             if not item.enabled or not item.has_role("judge") or not item.supports_mode(mode):
                 continue
             if not self._allow_paid_models and not item.free_tier_only:
                 continue
             if mode == Mode.LOCAL and not item.is_local:
+                continue
+            if available_providers is not None and item.provider not in available_providers:
                 continue
             return item
         return None

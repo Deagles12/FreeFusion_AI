@@ -9,6 +9,11 @@ class GeminiProvider(BaseProvider):
     def __init__(self, settings: Settings):
         self._settings = settings
 
+    async def check_availability(self) -> tuple[bool, str | None]:
+        if not self._settings.gemini_api_key:
+            return False, "GEMINI_API_KEY is not configured."
+        return True, None
+
     async def generate(
         self,
         model: ModelDescriptor,

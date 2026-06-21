@@ -38,8 +38,9 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/api/diagnostics")
-    async def diagnostics():
-        checker = RuntimeDiagnostics(settings)
+    async def diagnostics(request: Request):
+        services: AppServices = request.app.state.services
+        checker = RuntimeDiagnostics(settings, services.registry, services.providers)
         return await checker.collect()
 
     @app.get("/api/logs/recent")

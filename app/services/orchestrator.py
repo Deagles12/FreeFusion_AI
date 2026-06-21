@@ -72,7 +72,7 @@ class Orchestrator:
         cache_key = self._build_cache_key(request)
         if request.use_cache:
             cached = await self._store.get_cache(cache_key)
-            if cached:
+            if cached and cached.metadata.get("successful_workers", 0) > 0:
                 request_id = await self._store.create_request_log(
                     request.prompt, request.mode.value, True, request.debug
                 )
@@ -123,7 +123,8 @@ class Orchestrator:
         )
         final_response = await self._run_with_fallback(request, request_id, started_at, emit)
         if request.use_cache:
-            await self._store.set_cache(cache_key, final_response, self._settings.cache_ttl_seconds)
+            if final_response.metadata.get("successful_workers", 0) > 0:
+                await self._store.set_cache(cache_key, final_response, self._settings.cache_ttl_seconds)
         return final_response
 
     async def _run_with_fallback(
@@ -136,10 +137,21 @@ class Orchestrator:
         attempted_modes: list[Mode] = []
         current_mode = request.mode
         all_worker_results: list[WorkerResponse] = []
+        provider_states = await self._collect_provider_availability()
+        available_providers = {name for name, state in provider_states.items() if state["available"]}
 
         if emit:
             await emit("started", {"request_id": request_id, "mode": request.mode.value, "worker_count": 0, "models": []})
             await emit("progress", {"request_id": request_id, "percent": 4, "stage": "queued", "message": "Request accepted."})
+            await emit(
+                "debug",
+                {
+                    "request_id": request_id,
+                    "step": "provider_availability",
+                    "payload": provider_states,
+                    "timestamp_ms": int(time.time() * 1000),
+                },
+            )
 
         while True:
             route, workers, judge_model = self._router.plan(
@@ -147,6 +159,7 @@ class Orchestrator:
                 requested_mode=current_mode,
                 token_budget=request.token_budget,
                 downgraded_from=attempted_modes,
+                available_providers=available_providers,
             )
             if emit:
                 await emit(
@@ -558,3 +571,10 @@ class Orchestrator:
     def _serialize_event(self, event_name: str, payload: dict[str, Any]) -> str:
         event = StreamEvent(event=event_name, data=payload)
         return json.dumps(event.model_dump(), ensure_ascii=False) + "\n"
+
+    async def _collect_provider_availability(self) -> dict[str, dict[str, str | bool | None]]:
+        states: dict[str, dict[str, str | bool | None]] = {}
+        for name, provider in self._providers.items():
+            available, reason = await provider.check_availability()
+            states[name] = {"available": available, "reason": reason}
+        return states

@@ -18,6 +18,9 @@ class ProviderResponse:
 
 
 class BaseProvider(ABC):
+    async def check_availability(self) -> tuple[bool, str | None]:
+        return True, None
+
     @abstractmethod
     async def generate(
         self,

@@ -14,8 +14,16 @@ class JudgeService:
         self._providers = providers
 
     async def evaluate(self, prompt: str, mode: Mode, worker_results: list[WorkerResponse]) -> JudgeDecision:
-        judge_model = self._registry.get_judge(mode)
+        provider_states = await self._provider_availability()
+        available_providers = {name for name, is_available in provider_states.items() if is_available}
+        judge_model = self._registry.get_judge(mode, available_providers)
         successful = [item for item in worker_results if item.status == "ok" and item.text.strip()]
+
+        if len(successful) <= 1:
+            return self._heuristic_judge(successful)
+
+        if judge_model and judge_model.provider == "local_transformers":
+            return self._heuristic_judge(successful)
 
         if judge_model and successful:
             provider = self._providers.get(judge_model.provider)
@@ -55,10 +63,17 @@ class JudgeService:
                             citations=self._parse_citations(payload.get("citations", []), worker_results),
                             judge_model=judge_model.id,
                         )
-                except (ProviderError, ValueError, TypeError):
+                except (ProviderError, ValueError, TypeError, Exception):
                     pass
 
         return self._heuristic_judge(successful)
+
+    async def _provider_availability(self) -> dict[str, bool]:
+        states: dict[str, bool] = {}
+        for name, provider in self._providers.items():
+            available, _ = await provider.check_availability()
+            states[name] = available
+        return states
 
     def _heuristic_judge(self, successful: list[WorkerResponse]) -> JudgeDecision:
         if not successful:
@@ -114,15 +129,53 @@ class JudgeService:
                     }
                 )
 
+        conflicts = _detect_conflicts(successful, chunks_by_model)
+        if conflicts:
+            for conflict in conflicts[:3]:
+                pass
+
+        rankings = _rank_models(successful)
+        primary_model_id = rankings[0]
+        primary_records = [
+            {
+                "chunk": chunk,
+                "model_id": item.model_id,
+                "label": item.label,
+                "score": _chunk_score(
+                    chunk,
+                    item.routed_score or 0.5,
+                    1 + len(_find_supporting_models(chunk, item.model_id, chunks_by_model)),
+                ),
+                "support_models": _find_supporting_models(chunk, item.model_id, chunks_by_model),
+                "support_count": 1 + len(_find_supporting_models(chunk, item.model_id, chunks_by_model)),
+            }
+            for item in successful
+            if item.model_id == primary_model_id
+            for chunk in chunks_by_model[item.model_id]
+        ]
+
         chunk_records.sort(key=lambda entry: entry["score"], reverse=True)
         chosen: list[dict] = []
         rejected_parts: list[str] = []
         seen = set()
+
+        for record in primary_records:
+            normalized = _normalize_line(record["chunk"])
+            if normalized in seen:
+                continue
+            if record["support_count"] <= 1 and record["score"] < 0.5:
+                rejected_parts.append(record["chunk"])
+                continue
+            seen.add(normalized)
+            chosen.append(record)
+            if len(chosen) >= 5:
+                break
+
         for record in chunk_records:
             normalized = _normalize_line(record["chunk"])
             if normalized in seen:
                 continue
-            if record["support_count"] <= 1 and record["score"] < 0.52:
+            if record["support_count"] <= 1 and record["score"] < 0.58:
                 rejected_parts.append(record["chunk"])
                 continue
             seen.add(normalized)
@@ -130,12 +183,8 @@ class JudgeService:
             if len(chosen) >= 6:
                 break
 
-        conflicts = _detect_conflicts(successful, chunks_by_model)
-        if conflicts:
-            for conflict in conflicts[:3]:
-                rejected_parts.append(conflict)
-
-        rankings = _rank_models(successful)
+        for conflict in conflicts[:3]:
+            rejected_parts.append(conflict)
         used_facts = [
             UsedFact(
                 text=record["chunk"],

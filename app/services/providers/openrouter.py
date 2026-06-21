@@ -9,6 +9,11 @@ class OpenRouterProvider(BaseProvider):
     def __init__(self, settings: Settings):
         self._settings = settings
 
+    async def check_availability(self) -> tuple[bool, str | None]:
+        if not self._settings.openrouter_api_key:
+            return False, "OPENROUTER_API_KEY is not configured."
+        return True, None
+
     async def generate(
         self,
         model: ModelDescriptor,

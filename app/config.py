@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_api_key: str | None = None
 
+    hf_token: str | None = None
+    hf_home: str | None = None
+
     telegram_bot_token: str | None = None
     telegram_default_mode: str = "balanced"
     telegram_poll_interval_seconds: int = 2

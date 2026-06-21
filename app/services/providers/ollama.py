@@ -9,6 +9,16 @@ class OllamaProvider(BaseProvider):
     def __init__(self, settings: Settings):
         self._settings = settings
 
+    async def check_availability(self) -> tuple[bool, str | None]:
+        try:
+            async with httpx.AsyncClient(timeout=2.5) as client:
+                response = await client.get(f"{self._settings.ollama_base_url.rstrip('/')}/api/tags")
+            if response.status_code == 200:
+                return True, None
+            return False, f"Ollama API returned {response.status_code}."
+        except httpx.HTTPError as exc:
+            return False, str(exc)
+
     async def generate(
         self,
         model: ModelDescriptor,

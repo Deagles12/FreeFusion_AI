@@ -24,12 +24,15 @@ class RoutingService:
         requested_mode: Mode,
         token_budget: int | None,
         downgraded_from: list[Mode] | None = None,
+        available_providers: set[str] | None = None,
     ) -> tuple[RoutingDecision, list[ModelDescriptor], ModelDescriptor | None]:
         query_type = self.classify_query_type(prompt)
         complexity = self.classify_complexity(prompt, query_type)
         budget = token_budget or self._default_budget(requested_mode)
-        judge = self._registry.get_judge(requested_mode)
+        judge = self._registry.get_judge(requested_mode, available_providers)
         candidates = self._registry.candidate_workers(requested_mode)
+        if available_providers is not None:
+            candidates = [item for item in candidates if item.provider in available_providers]
 
         scored: list[tuple[float, ModelDescriptor]] = []
         for model in candidates:
@@ -43,6 +46,8 @@ class RoutingService:
             f"complexity={complexity.value}",
             f"mode_cap={self.MODE_CAPS[requested_mode]}",
         ]
+        if available_providers is not None:
+            rationale.append(f"available_providers={','.join(sorted(available_providers)) or 'none'}")
 
         if not chosen_pairs:
             decision = RoutingDecision(
@@ -82,13 +87,54 @@ class RoutingService:
 
     def classify_query_type(self, prompt: str) -> QueryType:
         lowered = prompt.lower()
-        if any(token in lowered for token in ["def ", "class ", "function", "bug", "stack trace", "sql", "python", "javascript", "api", "regex"]):
+        if any(
+            token in lowered
+            for token in [
+                "def ",
+                "class ",
+                "function",
+                "bug",
+                "stack trace",
+                "sql",
+                "python",
+                "javascript",
+                "api",
+                "regex",
+                "код",
+                "помилка",
+                "запит sql",
+            ]
+        ):
             return QueryType.CODING
-        if any(token in lowered for token in ["story", "poem", "creative", "brainstorm", "name ideas", "slogan", "script"]):
+        if any(
+            token in lowered
+            for token in ["story", "poem", "creative", "brainstorm", "name ideas", "slogan", "script", "істор", "вірш", "слоган", "ідеї"]
+        ):
             return QueryType.CREATIVE
-        if any(token in lowered for token in ["fact", "when", "where", "who", "what is", "according to", "date", "definition"]):
+        if any(
+            token in lowered
+            for token in ["fact", "when", "where", "who", "what is", "according to", "date", "definition", "що таке", "коли", "де", "хто", "визначення"]
+        ):
             return QueryType.FACTUAL
-        if any(token in lowered for token in ["why", "prove", "derive", "analyze", "compare", "step by step", "logic", "reason"]):
+        if any(
+            token in lowered
+            for token in [
+                "why",
+                "prove",
+                "derive",
+                "analyze",
+                "compare",
+                "step by step",
+                "logic",
+                "reason",
+                "чому",
+                "порівняй",
+                "аналіз",
+                "крок",
+                "як",
+                "план",
+            ]
+        ):
             return QueryType.REASONING
         return QueryType.FACTUAL
 
@@ -104,7 +150,10 @@ class RoutingService:
             signals += 1
         if query_type in {QueryType.REASONING, QueryType.CODING}:
             signals += 1
-        if any(token in prompt.lower() for token in ["step by step", "architecture", "tradeoff", "optimize", "debug", "multi", "compare"]):
+        if any(
+            token in prompt.lower()
+            for token in ["step by step", "architecture", "tradeoff", "optimize", "debug", "multi", "compare", "крок", "архітект", "порівн", "план", "devops", "noc"]
+        ):
             signals += 1
 
         if signals >= 3:
