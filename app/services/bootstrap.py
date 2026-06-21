@@ -1,0 +1,33 @@
+from dataclasses import dataclass
+
+from app.config import Settings, get_settings
+from app.services.judge import JudgeService
+from app.services.model_registry import ModelRegistry
+from app.services.orchestrator import Orchestrator
+from app.services.providers.gemini import GeminiProvider
+from app.services.providers.ollama import OllamaProvider
+from app.services.providers.openrouter import OpenRouterProvider
+from app.services.sqlite_store import SQLiteStore
+
+
+@dataclass
+class AppServices:
+    store: SQLiteStore
+    registry: ModelRegistry
+    orchestrator: Orchestrator
+
+
+async def build_services(settings: Settings | None = None) -> AppServices:
+    settings = settings or get_settings()
+    store = SQLiteStore(settings.db_file)
+    await store.initialize()
+    registry = ModelRegistry(settings.models_file, settings.allow_paid_models)
+    providers = {
+        "ollama": OllamaProvider(settings),
+        "openrouter": OpenRouterProvider(settings),
+        "gemini": GeminiProvider(settings),
+    }
+    judge = JudgeService(registry, providers)
+    orchestrator = Orchestrator(settings, store, registry, providers, judge)
+    return AppServices(store=store, registry=registry, orchestrator=orchestrator)
+

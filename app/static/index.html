@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deagles AI</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body data-theme="coffee">
+    <main class="page">
+      <header class="topbar">
+        <div class="brand-block">
+          <p class="eyebrow">FreeFusion / Deagles AI</p>
+          <h1 id="hero-title">Multi-model answers with a judge step.</h1>
+        </div>
+
+        <div class="topbar-controls">
+          <label class="field-inline">
+            <span data-i18n="language_label">Language</span>
+            <select id="language-select">
+              <option value="en">EN</option>
+              <option value="uk">UKR</option>
+            </select>
+          </label>
+
+          <label class="field-inline">
+            <span data-i18n="theme_label">Theme</span>
+            <select id="theme-select">
+              <option value="black">Black</option>
+              <option value="coffee" selected>Coffee</option>
+              <option value="green">Green</option>
+            </select>
+          </label>
+
+          <button type="button" class="ghost-button" id="refresh-runtime" data-i18n="refresh_button">
+            Refresh runtime
+          </button>
+        </div>
+      </header>
+
+      <section class="hero">
+        <p class="lede" id="hero-lede">
+          Ask once, run multiple models in parallel, and get one final answer with confidence.
+        </p>
+      </section>
+
+      <section class="workspace">
+        <section class="panel main-panel">
+          <form id="chat-form" class="composer">
+            <label for="prompt" id="prompt-label" data-i18n="prompt_label">Prompt</label>
+            <textarea
+              id="prompt"
+              name="prompt"
+              rows="8"
+              placeholder="Ask anything or type /help..."
+              required
+            ></textarea>
+
+            <div class="controls">
+              <label>
+                <span data-i18n="mode_label">Mode</span>
+                <select id="mode" name="mode">
+                  <option value="fast">Fast</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="deep">Deep</option>
+                  <option value="local">Local</option>
+                </select>
+              </label>
+
+              <label class="checkbox">
+                <input id="use-cache" type="checkbox" checked />
+                <span data-i18n="cache_toggle">Use cache</span>
+              </label>
+
+              <label class="checkbox">
+                <input id="include-raw" type="checkbox" checked />
+                <span data-i18n="raw_toggle">Show worker outputs</span>
+              </label>
+
+              <button id="submit-button" type="submit" data-i18n="run_button">Run council</button>
+            </div>
+
+            <div class="command-strip">
+              <button type="button" class="chip" data-command="/help">/help</button>
+              <button type="button" class="chip" data-command="/diag">/diag</button>
+              <button type="button" class="chip" data-command="/models">/models</button>
+              <button type="button" class="chip" data-command="/mode deep">/mode deep</button>
+              <button type="button" class="chip" data-command="/theme green">/theme green</button>
+              <button type="button" class="chip" data-command="/lang uk">/lang uk</button>
+              <button type="button" class="chip" data-command="/clear">/clear</button>
+            </div>
+          </form>
+        </section>
+
+        <aside class="utility-column">
+          <article class="card utility-card">
+            <div class="card-head">
+              <h2 data-i18n="command_center_title">Command center</h2>
+              <span class="pill" id="active-theme-pill">coffee</span>
+            </div>
+            <p class="utility-copy" data-i18n="command_center_copy">
+              Type slash commands into the prompt box or use quick actions.
+            </p>
+            <ul class="command-list" id="command-list"></ul>
+          </article>
+
+          <article class="card utility-card">
+            <div class="card-head">
+              <h2 data-i18n="runtime_title">Runtime</h2>
+              <span class="pill" id="runtime-pill">loading</span>
+            </div>
+            <div id="runtime-summary" class="stack-list"></div>
+          </article>
+
+          <article class="card utility-card">
+            <div class="card-head">
+              <h2 data-i18n="models_title">Worker registry</h2>
+              <span class="pill" id="models-pill">0</span>
+            </div>
+            <div id="models-summary" class="stack-list"></div>
+          </article>
+        </aside>
+      </section>
+
+      <section id="status" class="status hidden"></section>
+
+      <section id="result" class="result hidden">
+        <div class="summary-grid">
+          <article class="card">
+            <h2 data-i18n="final_answer_title">Final answer</h2>
+            <pre id="final-answer" class="answer-block"></pre>
+          </article>
+          <article class="card compact">
+            <h2 data-i18n="judge_title">Judge verdict</h2>
+            <p id="judge-summary"></p>
+            <div class="metrics">
+              <span id="confidence"></span>
+              <span id="cached-flag"></span>
+            </div>
+          </article>
+        </div>
+
+        <article class="card hidden" id="diagnostics-card">
+          <h2 data-i18n="diagnostics_title">Diagnostics</h2>
+          <div id="diagnostics-content" class="stack-list"></div>
+        </article>
+
+        <article class="card hidden" id="models-card">
+          <h2 data-i18n="models_api_title">Configured models</h2>
+          <div id="models-content" class="worker-grid"></div>
+        </article>
+
+        <article class="card hidden" id="citations-card">
+          <h2 data-i18n="citations_title">Used by judge</h2>
+          <div id="citations" class="citation-grid"></div>
+        </article>
+
+        <article class="card hidden" id="contradictions-card">
+          <h2 data-i18n="conflicts_title">Conflicts</h2>
+          <ul id="contradictions"></ul>
+        </article>
+
+        <article class="card hidden" id="workers-card">
+          <h2 data-i18n="workers_title">Worker outputs</h2>
+          <div id="worker-results" class="worker-grid"></div>
+        </article>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

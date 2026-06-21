@@ -1,0 +1,1 @@
+"""Deagles AI application package."""
