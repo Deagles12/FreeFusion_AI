@@ -7,15 +7,43 @@
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body data-theme="coffee">
-    <main class="page">
-      <header class="topbar">
-        <div class="brand-block">
-          <p class="eyebrow">FreeFusion / Deagles AI</p>
-          <h1 id="hero-title">Multi-model answers with a judge step.</h1>
+    <div class="app-shell">
+      <aside class="settings-sidebar" id="settings-sidebar">
+        <div class="sidebar-header">
+          <div>
+            <p class="sidebar-eyebrow">FreeFusion / Deagles AI</p>
+            <h1 class="sidebar-title">Deagles AI</h1>
+          </div>
+          <button type="button" class="icon-button mobile-only" id="close-sidebar-button" aria-label="Close">
+            ×
+          </button>
         </div>
 
-        <div class="topbar-controls">
-          <label class="field-inline">
+        <div class="sidebar-actions">
+          <button type="button" class="primary-button" id="new-chat-button" data-i18n="new_chat_button">
+            New Chat
+          </button>
+          <button type="button" class="ghost-button" id="regenerate-button" data-i18n="regenerate_button" disabled>
+            Regenerate
+          </button>
+        </div>
+
+        <section class="sidebar-section">
+          <div class="section-heading">
+            <h2 data-i18n="settings_title">Settings</h2>
+          </div>
+
+          <label class="field-block">
+            <span data-i18n="mode_label">Mode</span>
+            <select id="mode" name="mode">
+              <option value="fast">Fast</option>
+              <option value="balanced" selected>Balanced</option>
+              <option value="deep">Deep</option>
+              <option value="local">Local</option>
+            </select>
+          </label>
+
+          <label class="field-block">
             <span data-i18n="language_label">Language</span>
             <select id="language-select">
               <option value="en">EN</option>
@@ -23,187 +51,157 @@
             </select>
           </label>
 
-          <label class="field-inline">
+          <label class="field-block">
             <span data-i18n="theme_label">Theme</span>
             <select id="theme-select">
               <option value="black">Black</option>
-              <option value="coffee" selected>Coffee</option>
+              <option value="coffee">Coffee</option>
               <option value="green">Green</option>
             </select>
           </label>
+        </section>
 
-          <button type="button" class="ghost-button" id="refresh-runtime" data-i18n="refresh_button">
-            Refresh runtime
-          </button>
-        </div>
-      </header>
+        <section class="sidebar-section">
+          <div class="section-heading">
+            <h2 data-i18n="preferences_title">Preferences</h2>
+          </div>
 
-      <section class="hero">
-        <p class="lede" id="hero-lede">
-          Ask once, run multiple models in parallel, and get one final answer with confidence.
-        </p>
-      </section>
+          <label class="toggle-row">
+            <span data-i18n="cache_toggle">Use cache</span>
+            <span class="switch">
+              <input id="use-cache" type="checkbox" checked />
+              <span class="slider"></span>
+            </span>
+          </label>
 
-      <section class="workspace">
-        <section class="panel main-panel">
+          <label class="toggle-row">
+            <span data-i18n="developer_mode_label">Developer Mode</span>
+            <span class="switch">
+              <input id="developer-mode-toggle" type="checkbox" />
+              <span class="slider"></span>
+            </span>
+          </label>
+
+          <label class="toggle-row">
+            <span data-i18n="debug_toggle">Debug mode</span>
+            <span class="switch">
+              <input id="debug-toggle" type="checkbox" />
+              <span class="slider"></span>
+            </span>
+          </label>
+        </section>
+
+        <section class="sidebar-section compact-note">
+          <p data-i18n="sidebar_hint">
+            The main screen stays focused on the chat. Technical blocks open only in Developer Tools.
+          </p>
+        </section>
+      </aside>
+
+      <main class="chat-layout">
+        <header class="chat-header">
+          <div class="header-main">
+            <button type="button" class="icon-button mobile-only" id="open-sidebar-button" aria-label="Open settings">
+              ☰
+            </button>
+            <div>
+              <p class="chat-kicker">FreeFusion / Deagles AI</p>
+              <h2 class="chat-title" data-i18n="chat_title">AI chat workspace</h2>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button type="button" class="ghost-button" id="settings-button" data-i18n="settings_title">
+              Settings
+            </button>
+            <button type="button" class="ghost-button" id="copy-answer-button" data-i18n="copy_answer_button" disabled>
+              Copy Answer
+            </button>
+            <button type="button" class="ghost-button" id="export-chat-button" data-i18n="export_chat_button" disabled>
+              Export Chat
+            </button>
+            <button type="button" class="ghost-button" id="developer-tools-button" data-i18n="developer_tools_button">
+              Developer Tools
+            </button>
+          </div>
+        </header>
+
+        <section id="status-banner" class="status-banner hidden"></section>
+
+        <section id="chat-thread" class="chat-thread" aria-live="polite"></section>
+
+        <footer class="composer-shell">
           <form id="chat-form" class="composer">
-            <label for="prompt" id="prompt-label" data-i18n="prompt_label">Prompt</label>
+            <label class="composer-label" for="prompt" data-i18n="prompt_label">Prompt</label>
             <textarea
               id="prompt"
               name="prompt"
-              rows="8"
-              placeholder="Ask anything or type /help..."
+              rows="1"
+              placeholder="Ask anything..."
               required
             ></textarea>
 
-            <div class="controls">
-              <label>
-                <span data-i18n="mode_label">Mode</span>
-                <select id="mode" name="mode">
-                  <option value="fast">Fast</option>
-                  <option value="balanced" selected>Balanced</option>
-                  <option value="deep">Deep</option>
-                  <option value="local">Local</option>
-                </select>
-              </label>
-
-              <label class="checkbox">
-                <input id="use-cache" type="checkbox" checked />
-                <span data-i18n="cache_toggle">Use cache</span>
-              </label>
-
-              <label class="checkbox">
-                <input id="include-raw" type="checkbox" checked />
-                <span data-i18n="raw_toggle">Show worker outputs</span>
-              </label>
-
-              <label class="toggle-card" for="debug-toggle">
-                <span data-i18n="debug_toggle">Debug mode</span>
-                <span class="switch">
-                  <input id="debug-toggle" type="checkbox" />
-                  <span class="slider"></span>
-                </span>
-              </label>
-
-              <button id="submit-button" type="submit" data-i18n="run_button">Run council</button>
-            </div>
-
-            <div class="command-strip">
-              <button type="button" class="chip" data-command="/help">/help</button>
-              <button type="button" class="chip" data-command="/diag">/diag</button>
-              <button type="button" class="chip" data-command="/models">/models</button>
-              <button type="button" class="chip" data-command="/mode deep">/mode deep</button>
-              <button type="button" class="chip" data-command="/theme green">/theme green</button>
-              <button type="button" class="chip" data-command="/lang uk">/lang uk</button>
-              <button type="button" class="chip" data-command="/clear">/clear</button>
+            <div class="composer-actions">
+              <button type="button" class="ghost-button" id="stop-button" data-i18n="stop_generation_button" disabled>
+                Stop Generation
+              </button>
+              <button id="submit-button" type="submit" class="primary-button" data-i18n="send_button">Send</button>
             </div>
           </form>
+        </footer>
+      </main>
+    </div>
+
+    <aside class="developer-drawer hidden" id="developer-drawer">
+      <div class="drawer-header">
+        <div>
+          <p class="drawer-eyebrow" data-i18n="developer_tools_button">Developer Tools</p>
+          <h2 data-i18n="developer_mode_label">Developer Mode</h2>
+        </div>
+        <button type="button" class="icon-button" id="close-developer-button" aria-label="Close developer tools">
+          ×
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <section class="drawer-section">
+          <h3 data-i18n="runtime_title">Runtime</h3>
+          <div id="runtime-summary" class="stack-list"></div>
         </section>
 
-        <aside class="utility-column">
-          <article class="card utility-card">
-            <div class="card-head">
-              <h2 data-i18n="command_center_title">Command center</h2>
-              <span class="pill" id="active-theme-pill">coffee</span>
-            </div>
-            <p class="utility-copy" data-i18n="command_center_copy">
-              Type slash commands into the prompt box or use quick actions.
-            </p>
-            <ul class="command-list" id="command-list"></ul>
-          </article>
+        <section class="drawer-section">
+          <h3 data-i18n="models_title">Worker registry</h3>
+          <div id="models-summary" class="stack-list"></div>
+        </section>
 
-          <article class="card utility-card">
-            <div class="card-head">
-              <h2 data-i18n="runtime_title">Runtime</h2>
-              <span class="pill" id="runtime-pill">loading</span>
-            </div>
-            <div id="runtime-summary" class="stack-list"></div>
-          </article>
+        <section class="drawer-section">
+          <h3 data-i18n="developer_snapshot_title">Current request</h3>
+          <div id="developer-snapshot" class="stack-list"></div>
+        </section>
 
-          <article class="card utility-card">
-            <div class="card-head">
-              <h2 data-i18n="models_title">Worker registry</h2>
-              <span class="pill" id="models-pill">0</span>
-            </div>
-            <div id="models-summary" class="stack-list"></div>
-          </article>
-
-          <article class="card utility-card">
-            <div class="card-head">
-              <h2 data-i18n="request_history_title">Recent requests</h2>
-              <span class="pill" id="history-pill">0</span>
-            </div>
-            <div id="history-summary" class="stack-list"></div>
-          </article>
-        </aside>
-      </section>
-
-      <section id="status" class="status hidden"></section>
-
-      <section id="result" class="result hidden">
-        <article class="card hidden" id="progress-card">
-          <div class="card-head">
-            <h2 data-i18n="progress_title">Request progress</h2>
-            <span class="pill" id="progress-percent">0%</span>
-          </div>
-          <div class="progress-track">
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-          <div class="progress-stages">
-            <span class="progress-stage" data-stage-marker="queued">Queued</span>
-            <span class="progress-stage" data-stage-marker="workers">Workers</span>
-            <span class="progress-stage" data-stage-marker="judge">Judge</span>
-            <span class="progress-stage" data-stage-marker="done">Done</span>
-          </div>
-          <p id="progress-text" class="utility-copy">Waiting for request.</p>
-        </article>
-
-        <div class="summary-grid">
-          <article class="card">
-            <h2 data-i18n="final_answer_title">Final answer</h2>
-            <pre id="final-answer" class="answer-block"></pre>
-          </article>
-          <article class="card compact">
-            <h2 data-i18n="judge_title">Judge verdict</h2>
-            <p id="judge-summary"></p>
-            <div class="metrics">
-              <span id="confidence"></span>
-              <span id="cached-flag"></span>
-            </div>
-          </article>
-        </div>
-
-        <article class="card hidden" id="diagnostics-card">
-          <h2 data-i18n="diagnostics_title">Diagnostics</h2>
-          <div id="diagnostics-content" class="stack-list"></div>
-        </article>
-
-        <article class="card hidden" id="models-card">
-          <h2 data-i18n="models_api_title">Configured models</h2>
-          <div id="models-content" class="worker-grid"></div>
-        </article>
-
-        <article class="card hidden" id="citations-card">
-          <h2 data-i18n="citations_title">Used by judge</h2>
-          <div id="citations" class="citation-grid"></div>
-        </article>
-
-        <article class="card hidden" id="contradictions-card">
-          <h2 data-i18n="conflicts_title">Conflicts</h2>
-          <ul id="contradictions"></ul>
-        </article>
-
-        <article class="card hidden" id="workers-card">
-          <h2 data-i18n="workers_title">Worker outputs</h2>
+        <section class="drawer-section">
+          <h3 data-i18n="workers_title">Worker outputs</h3>
           <div id="worker-results" class="worker-grid"></div>
-        </article>
+        </section>
 
-        <article class="card hidden" id="debug-card">
-          <h2 data-i18n="live_console_title">Live console</h2>
+        <section class="drawer-section">
+          <h3 data-i18n="judge_title">Judge verdict</h3>
+          <div id="judge-details" class="stack-list"></div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 data-i18n="request_history_title">Recent requests</h3>
+          <div id="history-summary" class="stack-list"></div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 data-i18n="live_console_title">Live console</h3>
           <pre id="debug-console" class="console-block"></pre>
-        </article>
-      </section>
-    </main>
+        </section>
+      </div>
+    </aside>
+
+    <div class="screen-overlay hidden" id="screen-overlay"></div>
 
     <script src="/static/app.js"></script>
   </body>

@@ -1,141 +1,92 @@
 const form = document.getElementById("chat-form");
-const submitButton = document.getElementById("submit-button");
-const statusBox = document.getElementById("status");
-const resultBox = document.getElementById("result");
-const finalAnswer = document.getElementById("final-answer");
-const judgeSummary = document.getElementById("judge-summary");
-const confidence = document.getElementById("confidence");
-const cachedFlag = document.getElementById("cached-flag");
-const workerResults = document.getElementById("worker-results");
-const workersCard = document.getElementById("workers-card");
-const contradictionsCard = document.getElementById("contradictions-card");
-const contradictionsList = document.getElementById("contradictions");
-const citationsCard = document.getElementById("citations-card");
-const citations = document.getElementById("citations");
-const diagnosticsCard = document.getElementById("diagnostics-card");
-const diagnosticsContent = document.getElementById("diagnostics-content");
-const modelsCard = document.getElementById("models-card");
-const modelsContent = document.getElementById("models-content");
-const runtimeSummary = document.getElementById("runtime-summary");
-const modelsSummary = document.getElementById("models-summary");
-const runtimePill = document.getElementById("runtime-pill");
-const modelsPill = document.getElementById("models-pill");
-const activeThemePill = document.getElementById("active-theme-pill");
 const promptInput = document.getElementById("prompt");
+const submitButton = document.getElementById("submit-button");
+const stopButton = document.getElementById("stop-button");
+const newChatButton = document.getElementById("new-chat-button");
+const regenerateButton = document.getElementById("regenerate-button");
+const copyAnswerButton = document.getElementById("copy-answer-button");
+const exportChatButton = document.getElementById("export-chat-button");
+const developerToolsButton = document.getElementById("developer-tools-button");
+const settingsButton = document.getElementById("settings-button");
+const closeDeveloperButton = document.getElementById("close-developer-button");
+const openSidebarButton = document.getElementById("open-sidebar-button");
+const closeSidebarButton = document.getElementById("close-sidebar-button");
+const settingsSidebar = document.getElementById("settings-sidebar");
+const developerDrawer = document.getElementById("developer-drawer");
+const screenOverlay = document.getElementById("screen-overlay");
+const chatThread = document.getElementById("chat-thread");
+const statusBanner = document.getElementById("status-banner");
 const modeSelect = document.getElementById("mode");
 const languageSelect = document.getElementById("language-select");
 const themeSelect = document.getElementById("theme-select");
 const useCache = document.getElementById("use-cache");
-const includeRaw = document.getElementById("include-raw");
+const developerModeToggle = document.getElementById("developer-mode-toggle");
 const debugToggle = document.getElementById("debug-toggle");
-const refreshRuntimeButton = document.getElementById("refresh-runtime");
-const commandList = document.getElementById("command-list");
+const runtimeSummary = document.getElementById("runtime-summary");
+const modelsSummary = document.getElementById("models-summary");
+const developerSnapshot = document.getElementById("developer-snapshot");
+const workerResults = document.getElementById("worker-results");
+const judgeDetails = document.getElementById("judge-details");
 const historySummary = document.getElementById("history-summary");
-const historyPill = document.getElementById("history-pill");
-const progressCard = document.getElementById("progress-card");
-const progressFill = document.getElementById("progress-fill");
-const progressPercent = document.getElementById("progress-percent");
-const progressText = document.getElementById("progress-text");
-const progressMarkers = Array.from(document.querySelectorAll("[data-stage-marker]"));
-const debugCard = document.getElementById("debug-card");
 const debugConsole = document.getElementById("debug-console");
 
 const THEMES = ["black", "coffee", "green"];
 const LANGUAGES = ["en", "uk"];
-const STAGE_ORDER = ["queued", "workers", "judge", "done"];
 
 const translations = {
   en: {
     page_title: "Deagles AI",
-    hero_title: "Multi-model answers with a judge step.",
-    hero_lede: "Ask once, run multiple models in parallel, and get one final answer with confidence.",
+    chat_title: "AI chat workspace",
+    prompt_label: "Message",
+    prompt_placeholder: "Ask anything...",
+    mode_label: "Mode",
     language_label: "Language",
     theme_label: "Theme",
-    refresh_button: "Refresh runtime",
-    prompt_label: "Prompt",
-    prompt_placeholder: "Ask anything or type /help...",
-    mode_label: "Mode",
     cache_toggle: "Use cache",
-    raw_toggle: "Show worker outputs",
     debug_toggle: "Debug mode",
-    run_button: "Run council",
-    command_center_title: "Command center",
-    command_center_copy: "Type slash commands into the prompt box or use quick actions.",
+    developer_mode_label: "Developer Mode",
+    developer_tools_button: "Developer Tools",
+    settings_title: "Settings",
+    preferences_title: "Preferences",
     runtime_title: "Runtime",
-    models_title: "Worker registry",
+    models_title: "Model list",
     request_history_title: "Recent requests",
-    final_answer_title: "Final answer",
-    judge_title: "Judge verdict",
-    diagnostics_title: "Diagnostics",
-    models_api_title: "Configured models",
-    citations_title: "Used by judge",
-    conflicts_title: "Conflicts",
+    judge_title: "Judge analysis",
     workers_title: "Worker outputs",
     live_console_title: "Live console",
-    progress_title: "Request progress",
-    confidence_label: "Confidence",
-    duration_label: "Duration",
-    progress_waiting: "Waiting for request.",
-    stage_names: {
-      queued: "Queued",
-      workers: "Workers",
-      judge: "Judge",
-      done: "Done",
-    },
-    status_running: "Running worker models and judge stage...",
-    status_completed: "Completed.",
-    status_started: "Started {count} worker models...",
-    status_received: "Received {count} worker result(s)...",
+    developer_snapshot_title: "Current request",
+    new_chat_button: "New Chat",
+    regenerate_button: "Regenerate",
+    stop_generation_button: "Stop Generation",
+    copy_answer_button: "Copy Answer",
+    export_chat_button: "Export Chat",
+    send_button: "Send",
+    sidebar_hint: "The main screen stays focused on the chat. Technical blocks open only in Developer Tools.",
+    welcome_title: "Ask once. Watch the answer appear live.",
+    welcome_copy:
+      "The chat stays focused on the final answer first. Confidence, models, and deeper internals stay secondary.",
+    user_label: "You",
+    assistant_label: "Deagles AI",
+    live_badge: "Generating",
+    draft_badge: "Live draft",
+    confidence_badge: "Confidence",
+    models_badge: "Models",
+    duration_badge: "Duration",
+    copied_status: "Answer copied.",
+    export_status: "Chat exported.",
+    new_chat_status: "Started a new chat.",
+    stopped_status: "Generation stopped.",
+    regenerated_status: "Regenerating the last prompt.",
+    status_running: "Generating answer...",
     status_live_answer: "Streaming draft answer...",
-    status_judge: "Judge step: {summary}",
-    status_cache: "Cached response returned.",
-    status_theme: "Theme switched to {value}.",
-    status_lang: "Language switched to English.",
-    status_mode: "Mode set to {value}.",
-    status_cache_toggle: "Cache {value}.",
-    status_raw_toggle: "Worker output visibility {value}.",
-    status_debug_toggle: "Debug mode {value}.",
-    status_cleared: "Workspace cleared.",
-    status_logs: "Loaded recent request logs.",
-    runtime_ok: "runtime ready",
-    runtime_limited: "limited runtime",
-    runtime_none: "not configured",
-    cache_on: "on",
-    cache_off: "off",
-    raw_on: "on",
-    raw_off: "off",
-    debug_on: "enabled",
-    debug_off: "disabled",
-    cache_hit: "Cache hit",
-    fresh_run: "Fresh run",
-    live_draft: "Live draft",
-    diagnostics_header: "Runtime diagnostics",
-    models_header: "Configured worker models",
-    history_empty: "No requests logged yet.",
-    help_summary: "Slash command reference and shortcuts.",
-    help_answer:
-      "/help\nShow the command reference.\n\n" +
-      "/diag\nLoad runtime diagnostics.\n\n" +
-      "/models\nLoad configured models.\n\n" +
-      "/logs\nLoad recent request logs.\n\n" +
-      "/mode fast|balanced|deep|local\nSwitch orchestration mode.\n\n" +
-      "/theme black|coffee|green\nSwitch UI palette.\n\n" +
-      "/lang en|uk\nSwitch interface language.\n\n" +
-      "/cache on|off\nToggle response cache.\n\n" +
-      "/raw on|off\nToggle worker output visibility.\n\n" +
-      "/debug on|off\nToggle request debug mode.\n\n" +
-      "/clear\nClear the workspace.\n\n" +
-      "/ask your prompt\nSend the remaining text to the AI council.",
-    command_items: [
-      "/help - command reference",
-      "/diag - fetch runtime diagnostics",
-      "/models - fetch configured models",
-      "/logs - fetch recent request logs",
-      "/mode deep - switch mode fast/balanced/deep/local",
-      "/theme black - switch palette black/coffee/green",
-      "/lang en - switch interface language",
-      "/debug on - enable live debug console",
-    ],
+    status_completed: "Answer ready.",
+    status_error: "Request failed.",
+    status_debug_on: "Developer Mode enabled.",
+    status_debug_off: "Developer Mode disabled.",
+    status_sidebar_open: "Settings opened.",
+    status_sidebar_closed: "Settings closed.",
+    history_empty: "No requests yet.",
+    dev_disabled: "Enable Developer Mode to inspect routing, workers, and logs.",
     runtime_labels: {
       ollama: "Ollama executable",
       docker: "Docker executable",
@@ -152,123 +103,73 @@ const translations = {
       deep: "Deep",
       local: "Local",
     },
+    diagnostics_yes: "yes",
+    diagnostics_no: "no",
+    worker_error: "Error",
+    worker_empty: "[empty]",
     command_errors: {
-      unknown: "Unknown command. Use /help.",
+      unknown: "Unknown command.",
       missing_value: "Command is missing a value.",
       bad_mode: "Mode must be fast, balanced, deep, or local.",
       bad_theme: "Theme must be black, coffee, or green.",
       bad_lang: "Language must be en or uk.",
       bad_toggle: "Value must be on or off.",
     },
-    model_enabled: "enabled",
-    model_disabled: "disabled",
-    model_roles: "roles",
-    model_modes: "modes",
-    model_local: "local",
-    model_remote: "remote",
-    model_free: "free-only",
-    model_paid: "paid-allowed",
-    diagnostics_yes: "yes",
-    diagnostics_no: "no",
-    worker_empty: "[empty]",
-    worker_error: "Error",
-    history_status: "status",
-    history_workers: "workers",
-    history_debug: "debug",
-    history_confidence: "confidence",
-    debug_console_empty: "Debug console is empty.",
+    debug_console_empty: "No debug events yet.",
   },
   uk: {
     page_title: "Deagles AI",
-    hero_title: "Мультимодельні відповіді з етапом судді.",
-    hero_lede: "Один запит, кілька моделей паралельно і одна фінальна відповідь з оцінкою впевненості.",
+    chat_title: "AI чат",
+    prompt_label: "Повідомлення",
+    prompt_placeholder: "Напишіть запит...",
+    mode_label: "Режим",
     language_label: "Мова",
     theme_label: "Тема",
-    refresh_button: "Оновити runtime",
-    prompt_label: "Запит",
-    prompt_placeholder: "Пишіть запит або введіть /help...",
-    mode_label: "Режим",
     cache_toggle: "Використовувати кеш",
-    raw_toggle: "Показувати відповіді моделей",
     debug_toggle: "Debug режим",
-    run_button: "Запустити консиліум",
-    command_center_title: "Центр команд",
-    command_center_copy: "Вводьте slash-команди в поле запиту або використовуйте швидкі дії.",
+    developer_mode_label: "Developer Mode",
+    developer_tools_button: "Developer Tools",
+    settings_title: "Налаштування",
+    preferences_title: "Параметри",
     runtime_title: "Runtime",
-    models_title: "Реєстр моделей",
+    models_title: "Список моделей",
     request_history_title: "Останні запити",
-    final_answer_title: "Фінальна відповідь",
-    judge_title: "Вердикт судді",
-    diagnostics_title: "Діагностика",
-    models_api_title: "Налаштовані моделі",
-    citations_title: "Використано суддею",
-    conflicts_title: "Суперечності",
-    workers_title: "Відповіді моделей",
+    judge_title: "Аналіз judge",
+    workers_title: "Відповіді worker-моделей",
     live_console_title: "Живий лог",
-    progress_title: "Прогрес запиту",
-    confidence_label: "Впевненість",
-    duration_label: "Тривалість",
-    progress_waiting: "Очікування запиту.",
-    stage_names: {
-      queued: "Черга",
-      workers: "Моделі",
-      judge: "Суддя",
-      done: "Готово",
-    },
-    status_running: "Запускаю worker-моделі та judge-етап...",
-    status_completed: "Готово.",
-    status_started: "Запущено моделей: {count}.",
-    status_received: "Отримано відповідей моделей: {count}.",
+    developer_snapshot_title: "Поточний запит",
+    new_chat_button: "Новий чат",
+    regenerate_button: "Згенерувати знову",
+    stop_generation_button: "Зупинити",
+    copy_answer_button: "Копіювати відповідь",
+    export_chat_button: "Експорт чату",
+    send_button: "Надіслати",
+    sidebar_hint: "Головний екран сфокусований лише на чаті. Технічні блоки відкриваються тільки в Developer Tools.",
+    welcome_title: "Один запит. Жива відповідь у чаті.",
+    welcome_copy:
+      "Основний фокус інтерфейсу тепер на фінальній відповіді. Confidence, моделі та технічні деталі лишаються другорядними.",
+    user_label: "Ви",
+    assistant_label: "Deagles AI",
+    live_badge: "Генерація",
+    draft_badge: "Чернетка наживо",
+    confidence_badge: "Впевненість",
+    models_badge: "Моделі",
+    duration_badge: "Тривалість",
+    copied_status: "Відповідь скопійовано.",
+    export_status: "Чат експортовано.",
+    new_chat_status: "Новий чат створено.",
+    stopped_status: "Генерацію зупинено.",
+    regenerated_status: "Повторно запускаю останній запит.",
+    status_running: "Генерую відповідь...",
     status_live_answer: "Пишу відповідь у реальному часі...",
-    status_judge: "Judge-етап: {summary}",
-    status_cache: "Повернуто кешовану відповідь.",
-    status_theme: "Тему змінено на {value}.",
-    status_lang: "Мову інтерфейсу змінено на українську.",
-    status_mode: "Режим змінено на {value}.",
-    status_cache_toggle: "Кеш {value}.",
-    status_raw_toggle: "Показ відповідей моделей {value}.",
-    status_debug_toggle: "Debug режим {value}.",
-    status_cleared: "Робочу область очищено.",
-    status_logs: "Завантажено останні запити.",
-    runtime_ok: "runtime готовий",
-    runtime_limited: "runtime обмежений",
-    runtime_none: "нічого не налаштовано",
-    cache_on: "увімкнено",
-    cache_off: "вимкнено",
-    raw_on: "увімкнено",
-    raw_off: "вимкнено",
-    debug_on: "увімкнено",
-    debug_off: "вимкнено",
-    cache_hit: "Кеш",
-    fresh_run: "Новий запуск",
-    live_draft: "Чернетка наживо",
-    diagnostics_header: "Діагностика runtime",
-    models_header: "Налаштовані worker-моделі",
-    history_empty: "Поки що немає журналу запитів.",
-    help_summary: "Довідка по slash-командах і швидких діях.",
-    help_answer:
-      "/help\nПоказати довідку по командах.\n\n" +
-      "/diag\nЗавантажити діагностику runtime.\n\n" +
-      "/models\nПоказати налаштовані моделі.\n\n" +
-      "/logs\nПоказати останні запити.\n\n" +
-      "/mode fast|balanced|deep|local\nПереключити режим оркестрації.\n\n" +
-      "/theme black|coffee|green\nПереключити палітру UI.\n\n" +
-      "/lang en|uk\nПереключити мову інтерфейсу.\n\n" +
-      "/cache on|off\nУвімкнути або вимкнути кеш.\n\n" +
-      "/raw on|off\nПоказувати або ховати сирі відповіді моделей.\n\n" +
-      "/debug on|off\nУвімкнути або вимкнути debug режим.\n\n" +
-      "/clear\nОчистити робочу область.\n\n" +
-      "/ask ваш запит\nНадіслати решту тексту в AI-консиліум.",
-    command_items: [
-      "/help - довідка по командах",
-      "/diag - діагностика runtime",
-      "/models - список налаштованих моделей",
-      "/logs - останні запити",
-      "/mode deep - зміна режиму fast/balanced/deep/local",
-      "/theme black - зміна палітри black/coffee/green",
-      "/lang uk - зміна мови інтерфейсу",
-      "/debug on - увімкнути живий лог",
-    ],
+    status_completed: "Відповідь готова.",
+    status_error: "Запит завершився помилкою.",
+    status_debug_on: "Developer Mode увімкнено.",
+    status_debug_off: "Developer Mode вимкнено.",
+    status_sidebar_open: "Бокову панель відкрито.",
+    status_sidebar_closed: "Бокову панель закрито.",
+    history_empty: "Ще немає запитів.",
+    dev_disabled: "Увімкніть Developer Mode, щоб бачити routing, worker outputs і логи.",
     runtime_labels: {
       ollama: "Виконуваний файл Ollama",
       docker: "Виконуваний файл Docker",
@@ -285,59 +186,61 @@ const translations = {
       deep: "Глибокий",
       local: "Локальний",
     },
+    diagnostics_yes: "так",
+    diagnostics_no: "ні",
+    worker_error: "Помилка",
+    worker_empty: "[порожньо]",
     command_errors: {
-      unknown: "Невідома команда. Використайте /help.",
+      unknown: "Невідома команда.",
       missing_value: "Для команди бракує значення.",
       bad_mode: "Режим має бути fast, balanced, deep або local.",
       bad_theme: "Тема має бути black, coffee або green.",
       bad_lang: "Мова має бути en або uk.",
       bad_toggle: "Значення має бути on або off.",
     },
-    model_enabled: "активна",
-    model_disabled: "вимкнена",
-    model_roles: "ролі",
-    model_modes: "режими",
-    model_local: "локальна",
-    model_remote: "зовнішня",
-    model_free: "лише free-tier",
-    model_paid: "може бути платна",
-    diagnostics_yes: "так",
-    diagnostics_no: "ні",
-    worker_empty: "[порожньо]",
-    worker_error: "Помилка",
-    history_status: "статус",
-    history_workers: "моделі",
-    history_debug: "debug",
-    history_confidence: "впевненість",
-    debug_console_empty: "Debug лог порожній.",
+    debug_console_empty: "Поки немає debug подій.",
   },
 };
 
 const uiState = {
-  lang: localStorage.getItem("deagles-lang") || "en",
-  theme: localStorage.getItem("deagles-theme") || "coffee",
+  lang: localStorage.getItem("deagles-lang") || "uk",
+  theme: localStorage.getItem("deagles-theme") || "black",
+  developerMode: localStorage.getItem("deagles-developer-mode") === "true",
+  chat: [],
   diagnostics: null,
   models: null,
   logs: [],
-  currentRequestId: null,
-  progress: { percent: 0, stage: "queued", message: "" },
+  currentStream: null,
+  lastPrompt: "",
+  latestResponse: null,
+  latestDebugLines: [],
+  latestWorkerResults: [],
+  latestRouting: null,
+  latestJudge: null,
+  abortController: null,
+  sidebarOpen: false,
+  developerDrawerOpen: false,
 };
 
 function t(key) {
   return translations[uiState.lang][key];
 }
 
-function interpolate(template, values = {}) {
-  return Object.entries(values).reduce(
-    (current, [key, value]) => current.replaceAll(`{${key}}`, String(value)),
-    template,
-  );
+function escapeHtml(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 function showStatus(message, isError = false) {
-  statusBox.textContent = message;
-  statusBox.classList.remove("hidden");
-  statusBox.style.borderColor = isError ? "rgba(180, 10, 10, 0.28)" : "var(--border)";
+  statusBanner.textContent = message;
+  statusBanner.classList.remove("hidden");
+  statusBanner.style.borderColor = isError ? "rgba(180, 10, 10, 0.28)" : "var(--border)";
+}
+
+function hideStatus() {
+  statusBanner.classList.add("hidden");
 }
 
 function setTheme(theme) {
@@ -347,7 +250,6 @@ function setTheme(theme) {
   uiState.theme = theme;
   document.body.dataset.theme = theme;
   themeSelect.value = theme;
-  activeThemePill.textContent = theme;
   localStorage.setItem("deagles-theme", theme);
 }
 
@@ -363,78 +265,144 @@ function setLanguage(lang) {
   applyTranslations();
 }
 
+function setDeveloperMode(enabled) {
+  uiState.developerMode = enabled;
+  developerModeToggle.checked = enabled;
+  localStorage.setItem("deagles-developer-mode", String(enabled));
+  developerToolsButton.classList.toggle("hidden", !enabled);
+  if (!enabled) {
+    closeDeveloperDrawer();
+  }
+  renderDeveloperTools();
+}
+
 function applyTranslations() {
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     node.textContent = t(node.dataset.i18n);
   });
-  document.getElementById("hero-title").textContent = t("hero_title");
-  document.getElementById("hero-lede").textContent = t("hero_lede");
   promptInput.placeholder = t("prompt_placeholder");
   Array.from(modeSelect.options).forEach((option) => {
     option.textContent = t("mode_names")[option.value];
   });
-  progressMarkers.forEach((marker) => {
-    marker.textContent = t("stage_names")[marker.dataset.stageMarker];
-  });
-
-  commandList.innerHTML = "";
-  t("command_items").forEach((item) => {
-    const li = document.createElement("li");
-    li.textContent = item;
-    commandList.appendChild(li);
-  });
-
-  renderRuntimeSummary(uiState.diagnostics);
-  renderModelSummary(uiState.models);
-  renderHistorySummary(uiState.logs);
-  renderProgress(uiState.progress.percent, uiState.progress.stage, uiState.progress.message || t("progress_waiting"));
-  if (!debugConsole.textContent.trim()) {
+  if (!uiState.latestDebugLines.length) {
     debugConsole.textContent = t("debug_console_empty");
   }
+  renderChat();
+  renderDeveloperTools();
 }
 
-function renderWorker(result) {
-  const article = document.createElement("article");
-  article.className = "worker-tile";
+function autosizePrompt() {
+  promptInput.style.height = "auto";
+  promptInput.style.height = `${Math.min(promptInput.scrollHeight, 240)}px`;
+}
 
-  const title = document.createElement("h3");
-  title.textContent = result.label;
+function makeId() {
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
 
-  const meta = document.createElement("div");
-  meta.className = "worker-meta";
-  meta.innerHTML = `
-    <span>${result.model_id}</span>
-    <span>${result.provider}</span>
-    <span>${result.status}</span>
-    <span>${result.latency_ms ?? "-"} ms</span>
+function latestAssistantMessage() {
+  return [...uiState.chat].reverse().find((message) => message.role === "assistant") || null;
+}
+
+function renderWelcome() {
+  return `
+    <article class="welcome-card">
+      <p class="chat-kicker">Deagles AI</p>
+      <h3>${escapeHtml(t("welcome_title"))}</h3>
+      <p>${escapeHtml(t("welcome_copy"))}</p>
+    </article>
   `;
-
-  const body = document.createElement("pre");
-  body.className = "worker-answer";
-  body.textContent = result.error
-    ? `${t("worker_error")}: ${result.error}`
-    : result.text || t("worker_empty");
-
-  article.append(title, meta, body);
-  return article;
 }
 
-function renderCitation(item) {
-  const article = document.createElement("article");
-  article.className = "citation-tile";
+function formatModels(message) {
+  const labels = message.models || [];
+  return labels.length ? labels.join(", ") : "—";
+}
 
-  const title = document.createElement("h3");
-  title.textContent = `${item.label} (${item.model_id})`;
+function renderMessage(message) {
+  const title = message.role === "user" ? t("user_label") : t("assistant_label");
+  const confidence = message.confidence != null ? `${Math.round(message.confidence * 100)}%` : null;
+  const duration = message.durationMs != null ? `${message.durationMs} ms` : null;
+  const badges = [];
+  if (message.status === "streaming") {
+    badges.push(`<span class="pill">${escapeHtml(t("live_badge"))}</span>`);
+  }
+  if (message.role === "assistant" && confidence) {
+    badges.push(`<span class="pill">${escapeHtml(t("confidence_badge"))}: ${escapeHtml(confidence)}</span>`);
+  }
+  if (message.role === "assistant" && message.models?.length) {
+    badges.push(`<span class="pill">${escapeHtml(t("models_badge"))}: ${escapeHtml(formatModels(message))}</span>`);
+  }
+  if (message.role === "assistant" && duration) {
+    badges.push(`<span class="pill">${escapeHtml(t("duration_badge"))}: ${escapeHtml(duration)}</span>`);
+  }
 
-  const reason = document.createElement("p");
-  reason.textContent = item.reason;
+  return `
+    <div class="message-row ${message.role}">
+      <article class="message-bubble">
+        <div class="message-meta">
+          <h3 class="message-title">${escapeHtml(title)}</h3>
+          <div class="badge-row">${badges.join("")}</div>
+        </div>
+        <pre class="message-content">${escapeHtml(message.content || "")}</pre>
+        ${
+          message.role === "assistant"
+            ? `
+              <div class="message-footer">
+                <div class="stack-list">
+                  ${message.judgeSummary ? `<div class="stack-item"><strong>${escapeHtml(t("judge_title"))}</strong><p>${escapeHtml(message.judgeSummary)}</p></div>` : ""}
+                </div>
+              </div>
+            `
+            : ""
+        }
+      </article>
+    </div>
+  `;
+}
 
-  const excerpt = document.createElement("pre");
-  excerpt.className = "worker-answer";
-  excerpt.textContent = item.excerpt;
+function renderChat() {
+  if (!uiState.chat.length) {
+    chatThread.innerHTML = renderWelcome();
+    updateActionState();
+    return;
+  }
+  chatThread.innerHTML = uiState.chat.map(renderMessage).join("");
+  chatThread.scrollTop = chatThread.scrollHeight;
+  updateActionState();
+}
 
-  article.append(title, reason, excerpt);
-  return article;
+function updateActionState() {
+  const latestAssistant = latestAssistantMessage();
+  const hasChat = uiState.chat.length > 0;
+  stopButton.disabled = !uiState.currentStream;
+  regenerateButton.disabled = !uiState.lastPrompt || Boolean(uiState.currentStream);
+  copyAnswerButton.disabled = !latestAssistant?.content;
+  exportChatButton.disabled = !hasChat;
+  submitButton.disabled = Boolean(uiState.currentStream);
+}
+
+function pushMessage(message) {
+  uiState.chat.push(message);
+  renderChat();
+}
+
+function updateMessage(messageId, updater) {
+  const index = uiState.chat.findIndex((item) => item.id === messageId);
+  if (index === -1) {
+    return;
+  }
+  uiState.chat[index] = { ...uiState.chat[index], ...updater(uiState.chat[index]) };
+  renderChat();
+}
+
+function extractModels(response) {
+  const successful = (response.worker_results || []).filter((item) => item.status === "ok");
+  const labels = successful.map((item) => item.label);
+  if (labels.length) {
+    return labels;
+  }
+  return response.metadata?.routing?.selected_model_labels || [];
 }
 
 function renderKeyValueTile(title, text) {
@@ -448,270 +416,280 @@ function renderKeyValueTile(title, text) {
   return article;
 }
 
-function renderModelTile(model) {
+function renderWorkerTile(result) {
   const article = document.createElement("article");
   article.className = "worker-tile";
-
-  const title = document.createElement("h3");
-  title.textContent = model.label;
-
-  const meta = document.createElement("div");
-  meta.className = "worker-meta";
-  meta.innerHTML = `
-    <span>${model.id}</span>
-    <span>${model.provider}</span>
-    <span>${model.enabled ? t("model_enabled") : t("model_disabled")}</span>
-  `;
-
+  const title = document.createElement("h4");
+  title.textContent = `${result.label} (${result.model_id})`;
+  const meta = document.createElement("p");
+  meta.className = "worker-answer";
+  meta.textContent = `${result.provider} • ${result.status} • ${result.latency_ms ?? "-"} ms`;
   const body = document.createElement("pre");
   body.className = "worker-answer";
-  body.textContent =
-    `${t("model_roles")}: ${model.roles.join(", ")}\n` +
-    `${t("model_modes")}: ${model.modes.join(", ")}\n` +
-    `${model.is_local ? t("model_local") : t("model_remote")} / ` +
-    `${model.free_tier_only ? t("model_free") : t("model_paid")}`;
-
+  body.textContent = result.error ? `${t("worker_error")}: ${result.error}` : result.text || t("worker_empty");
   article.append(title, meta, body);
   return article;
 }
 
-function renderHistorySummary(logs) {
-  historySummary.innerHTML = "";
-  historyPill.textContent = String(logs.length);
-  if (!logs.length) {
-    historySummary.appendChild(renderKeyValueTile(t("request_history_title"), t("history_empty")));
-    return;
-  }
-
-  logs.slice(0, 6).forEach((log) => {
-    const headline = `#${log.id} • ${log.mode} • ${log.duration_ms ?? "-"} ms`;
-    const body =
-      `${t("history_status")}: ${log.status}, ` +
-      `${t("history_workers")}: ${log.successful_workers}/${log.worker_count}, ` +
-      `${t("history_confidence")}: ${log.confidence != null ? Math.round(log.confidence * 100) + "%" : "-"}` +
-      `, ${t("history_debug")}: ${log.debug_enabled ? t("debug_on") : t("debug_off")}`;
-    historySummary.appendChild(renderKeyValueTile(headline, `${log.prompt.slice(0, 80)}\n${body}`));
-  });
-}
-
-function resetResult() {
-  resultBox.classList.add("hidden");
-  workersCard.classList.add("hidden");
-  contradictionsCard.classList.add("hidden");
-  citationsCard.classList.add("hidden");
-  diagnosticsCard.classList.add("hidden");
-  modelsCard.classList.add("hidden");
-  workerResults.innerHTML = "";
-  contradictionsList.innerHTML = "";
-  citations.innerHTML = "";
-  diagnosticsContent.innerHTML = "";
-  modelsContent.innerHTML = "";
-  finalAnswer.textContent = "";
-  judgeSummary.textContent = "";
-  confidence.textContent = "";
-  cachedFlag.textContent = "";
-}
-
-function resetDebugConsole() {
-  debugConsole.textContent = t("debug_console_empty");
-}
-
-function appendDebugLine(line) {
-  if (debugConsole.textContent === t("debug_console_empty")) {
-    debugConsole.textContent = "";
-  }
-  debugConsole.textContent += `${line}\n`;
-  debugConsole.scrollTop = debugConsole.scrollHeight;
-}
-
-function renderProgress(percent, stage, message) {
-  uiState.progress = { percent, stage, message };
-  progressCard.classList.remove("hidden");
-  progressFill.style.width = `${percent}%`;
-  progressPercent.textContent = `${percent}%`;
-  progressText.textContent = message;
-  const activeIndex = STAGE_ORDER.indexOf(stage);
-  progressMarkers.forEach((marker, index) => {
-    marker.classList.toggle("active", index === activeIndex);
-    marker.classList.toggle("done", activeIndex > index || percent === 100);
-  });
-}
-
-function showCommandResult(summary, answer) {
-  resetResult();
-  judgeSummary.textContent = summary;
-  finalAnswer.textContent = answer;
-  confidence.textContent = "";
-  cachedFlag.textContent = "";
-  resultBox.classList.remove("hidden");
-}
-
-function renderFinal(data) {
-  finalAnswer.textContent = data.final_answer;
-  judgeSummary.textContent = data.judge_summary;
-  const duration = data.metadata?.duration_ms != null ? ` • ${t("duration_label")}: ${data.metadata.duration_ms} ms` : "";
-  confidence.textContent = `${t("confidence_label")}: ${Math.round((data.confidence || 0) * 100)}%${duration}`;
-  cachedFlag.textContent = data.cached ? t("cache_hit") : t("fresh_run");
-  uiState.currentRequestId = data.metadata?.request_id || null;
-
-  contradictionsList.innerHTML = "";
-  if (data.contradictions && data.contradictions.length) {
-    contradictionsCard.classList.remove("hidden");
-    data.contradictions.forEach((item) => {
-      const li = document.createElement("li");
-      li.textContent = item;
-      contradictionsList.appendChild(li);
-    });
-  } else {
-    contradictionsCard.classList.add("hidden");
-  }
-
-  citations.innerHTML = "";
-  if (data.citations && data.citations.length) {
-    citationsCard.classList.remove("hidden");
-    data.citations.forEach((item) => citations.appendChild(renderCitation(item)));
-  } else {
-    citationsCard.classList.add("hidden");
-  }
-
-  workerResults.innerHTML = "";
-  if (data.worker_results && data.worker_results.length) {
-    workersCard.classList.remove("hidden");
-    data.worker_results.forEach((item) => workerResults.appendChild(renderWorker(item)));
-  } else {
-    workersCard.classList.add("hidden");
-  }
-
-  if (data.metadata?.debug_enabled || debugToggle.checked) {
-    debugCard.classList.remove("hidden");
-  }
-  resultBox.classList.remove("hidden");
-}
-
-function renderRuntimeSummary(diagnostics) {
+function renderRuntimeSummary() {
   runtimeSummary.innerHTML = "";
-  if (!diagnostics) {
-    runtimePill.textContent = "...";
+  if (!uiState.developerMode) {
+    runtimeSummary.appendChild(renderKeyValueTile(t("developer_mode_label"), t("dev_disabled")));
     return;
   }
-
+  if (!uiState.diagnostics) {
+    return;
+  }
   const labels = t("runtime_labels");
   const yes = t("diagnostics_yes");
   const no = t("diagnostics_no");
   const items = [
-    [labels.ollama, diagnostics.executables.ollama ? yes : no],
-    [labels.docker, diagnostics.executables.docker ? yes : no],
-    [labels.ollama_api_reachable, diagnostics.services.ollama_api_reachable ? yes : no],
-    [labels.routing_ready, diagnostics.services.routing_ready ? yes : no],
-    [labels.local_transformers, diagnostics.providers?.local_transformers?.available ? yes : no],
-    [labels.openrouter_configured, diagnostics.api_keys.openrouter_configured ? yes : no],
-    [labels.gemini_configured, diagnostics.api_keys.gemini_configured ? yes : no],
-    [labels.telegram_configured, diagnostics.api_keys.telegram_configured ? yes : no],
+    [labels.ollama, uiState.diagnostics.executables.ollama ? yes : no],
+    [labels.docker, uiState.diagnostics.executables.docker ? yes : no],
+    [labels.ollama_api_reachable, uiState.diagnostics.services.ollama_api_reachable ? yes : no],
+    [labels.routing_ready, uiState.diagnostics.services.routing_ready ? yes : no],
+    [labels.local_transformers, uiState.diagnostics.providers?.local_transformers?.available ? yes : no],
+    [labels.openrouter_configured, uiState.diagnostics.api_keys.openrouter_configured ? yes : no],
+    [labels.gemini_configured, uiState.diagnostics.api_keys.gemini_configured ? yes : no],
+    [labels.telegram_configured, uiState.diagnostics.api_keys.telegram_configured ? yes : no],
   ];
   items.forEach(([label, value]) => runtimeSummary.appendChild(renderKeyValueTile(label, value)));
-  const configuredCount = items.filter(([, value]) => value === yes).length;
-  runtimePill.textContent =
-    configuredCount >= 4 ? t("runtime_ok") : configuredCount >= 1 ? t("runtime_limited") : t("runtime_none");
 }
 
-function renderModelSummary(payload) {
+function renderModelSummary() {
   modelsSummary.innerHTML = "";
-  if (!payload) {
-    modelsPill.textContent = "0";
+  if (!uiState.developerMode) {
+    modelsSummary.appendChild(renderKeyValueTile(t("developer_mode_label"), t("dev_disabled")));
     return;
   }
-
-  const enabledModels = payload.models.filter((item) => item.enabled);
-  enabledModels.slice(0, 4).forEach((model) => {
-    modelsSummary.appendChild(renderKeyValueTile(model.label, `${model.provider} / ${model.model} / ${model.modes.join(", ")}`));
-  });
-  modelsPill.textContent = String(enabledModels.length);
-}
-
-function renderDiagnosticsCard(diagnostics) {
-  diagnosticsContent.innerHTML = "";
-  const labels = t("runtime_labels");
-  const yes = t("diagnostics_yes");
-  const no = t("diagnostics_no");
-  diagnosticsContent.appendChild(renderKeyValueTile(labels.ollama, diagnostics.executables.ollama ? yes : no));
-  diagnosticsContent.appendChild(renderKeyValueTile(labels.docker, diagnostics.executables.docker ? yes : no));
-  diagnosticsContent.appendChild(
-    renderKeyValueTile(labels.ollama_api_reachable, diagnostics.services.ollama_api_reachable ? yes : no),
-  );
-  diagnosticsContent.appendChild(
-    renderKeyValueTile(labels.routing_ready, diagnostics.services.routing_ready ? yes : no),
-  );
-  diagnosticsContent.appendChild(
-    renderKeyValueTile(
-      labels.local_transformers,
-      diagnostics.providers?.local_transformers?.available
-        ? yes
-        : diagnostics.providers?.local_transformers?.reason || no,
-    ),
-  );
-  diagnosticsContent.appendChild(
-    renderKeyValueTile(labels.openrouter_configured, diagnostics.api_keys.openrouter_configured ? yes : no),
-  );
-  diagnosticsContent.appendChild(
-    renderKeyValueTile(labels.gemini_configured, diagnostics.api_keys.gemini_configured ? yes : no),
-  );
-  diagnosticsContent.appendChild(
-    renderKeyValueTile(labels.telegram_configured, diagnostics.api_keys.telegram_configured ? yes : no),
-  );
-  Object.entries(diagnostics.providers || {}).forEach(([provider, state]) => {
-    if (provider === "local_transformers") {
-      return;
-    }
-    const value = state.available ? yes : state.reason || no;
-    diagnosticsContent.appendChild(renderKeyValueTile(provider, value));
-  });
-  diagnosticsCard.classList.remove("hidden");
-  resultBox.classList.remove("hidden");
-}
-
-function renderModelsCard(payload) {
-  modelsContent.innerHTML = "";
-  payload.models.forEach((model) => modelsContent.appendChild(renderModelTile(model)));
-  modelsCard.classList.remove("hidden");
-  resultBox.classList.remove("hidden");
-}
-
-async function fetchDiagnostics(showCard = false) {
-  const response = await fetch("/api/diagnostics");
-  const data = await response.json();
-  uiState.diagnostics = data;
-  renderRuntimeSummary(data);
-  if (showCard) {
-    renderDiagnosticsCard(data);
+  if (!uiState.models) {
+    return;
   }
-  return data;
+  uiState.models.models
+    .filter((item) => item.enabled)
+    .forEach((model) => {
+      modelsSummary.appendChild(
+        renderKeyValueTile(model.label, `${model.provider} / ${model.model} / ${model.modes.join(", ")}`),
+      );
+    });
 }
 
-async function fetchModels(showCard = false) {
-  const response = await fetch("/api/models");
-  const data = await response.json();
-  uiState.models = data;
-  renderModelSummary(data);
-  if (showCard) {
-    renderModelsCard(data);
+function renderHistorySummary() {
+  historySummary.innerHTML = "";
+  if (!uiState.developerMode) {
+    historySummary.appendChild(renderKeyValueTile(t("developer_mode_label"), t("dev_disabled")));
+    return;
   }
-  return data;
-}
-
-async function fetchRecentLogs(showCard = false) {
-  const response = await fetch("/api/logs/recent?limit=12");
-  const data = await response.json();
-  uiState.logs = data.logs || [];
-  renderHistorySummary(uiState.logs);
-  if (showCard) {
-    showCommandResult(
-      t("request_history_title"),
-      uiState.logs
-        .map((item) => `#${item.id} ${item.mode} ${item.duration_ms ?? "-"}ms ${item.prompt}`)
-        .join("\n\n") || t("history_empty"),
+  if (!uiState.logs.length) {
+    historySummary.appendChild(renderKeyValueTile(t("request_history_title"), t("history_empty")));
+    return;
+  }
+  uiState.logs.slice(0, 8).forEach((log) => {
+    historySummary.appendChild(
+      renderKeyValueTile(
+        `#${log.id} • ${log.mode} • ${log.duration_ms ?? "-"} ms`,
+        `${log.prompt.slice(0, 120)}\nstatus: ${log.status}, workers: ${log.successful_workers}/${log.worker_count}`,
+      ),
     );
+  });
+}
+
+function renderDeveloperSnapshot() {
+  developerSnapshot.innerHTML = "";
+  if (!uiState.developerMode) {
+    developerSnapshot.appendChild(renderKeyValueTile(t("developer_mode_label"), t("dev_disabled")));
+    return;
   }
-  return data;
+  if (!uiState.latestResponse) {
+    developerSnapshot.appendChild(renderKeyValueTile(t("developer_snapshot_title"), t("history_empty")));
+    return;
+  }
+  const metadata = uiState.latestResponse.metadata || {};
+  developerSnapshot.appendChild(renderKeyValueTile("request_id", String(metadata.request_id ?? "-")));
+  developerSnapshot.appendChild(renderKeyValueTile("requested_mode", metadata.requested_mode || "-"));
+  developerSnapshot.appendChild(renderKeyValueTile("effective_mode", metadata.effective_mode || "-"));
+  developerSnapshot.appendChild(renderKeyValueTile("successful_workers", String(metadata.successful_workers ?? 0)));
+  developerSnapshot.appendChild(
+    renderKeyValueTile("routing", JSON.stringify(metadata.routing || {}, null, 2)),
+  );
+}
+
+function renderWorkerResults() {
+  workerResults.innerHTML = "";
+  if (!uiState.developerMode) {
+    workerResults.appendChild(renderKeyValueTile(t("developer_mode_label"), t("dev_disabled")));
+    return;
+  }
+  if (!uiState.latestWorkerResults.length) {
+    workerResults.appendChild(renderKeyValueTile(t("workers_title"), t("history_empty")));
+    return;
+  }
+  uiState.latestWorkerResults.forEach((result) => workerResults.appendChild(renderWorkerTile(result)));
+}
+
+function renderJudgeDetails() {
+  judgeDetails.innerHTML = "";
+  if (!uiState.developerMode) {
+    judgeDetails.appendChild(renderKeyValueTile(t("developer_mode_label"), t("dev_disabled")));
+    return;
+  }
+  if (!uiState.latestResponse) {
+    judgeDetails.appendChild(renderKeyValueTile(t("judge_title"), t("history_empty")));
+    return;
+  }
+  judgeDetails.appendChild(renderKeyValueTile("summary", uiState.latestResponse.judge_summary || "-"));
+  judgeDetails.appendChild(
+    renderKeyValueTile("confidence", `${Math.round((uiState.latestResponse.confidence || 0) * 100)}%`),
+  );
+  judgeDetails.appendChild(
+    renderKeyValueTile("models", extractModels(uiState.latestResponse).join(", ") || "—"),
+  );
+}
+
+function renderDeveloperTools() {
+  developerToolsButton.classList.toggle("hidden", !uiState.developerMode);
+  renderRuntimeSummary();
+  renderModelSummary();
+  renderHistorySummary();
+  renderDeveloperSnapshot();
+  renderWorkerResults();
+  renderJudgeDetails();
+  if (!uiState.latestDebugLines.length) {
+    debugConsole.textContent = t("debug_console_empty");
+  } else {
+    debugConsole.textContent = uiState.latestDebugLines.join("\n");
+  }
+}
+
+async function fetchDiagnostics() {
+  const response = await fetch("/api/diagnostics");
+  uiState.diagnostics = await response.json();
+  renderDeveloperTools();
+}
+
+async function fetchModels() {
+  const response = await fetch("/api/models");
+  uiState.models = await response.json();
+  renderDeveloperTools();
+}
+
+async function fetchRecentLogs() {
+  const response = await fetch("/api/logs/recent?limit=12");
+  const payload = await response.json();
+  uiState.logs = payload.logs || [];
+  renderDeveloperTools();
+}
+
+function openSidebar() {
+  uiState.sidebarOpen = true;
+  settingsSidebar.classList.add("open");
+  screenOverlay.classList.remove("hidden");
+  showStatus(t("status_sidebar_open"));
+}
+
+function closeSidebar() {
+  uiState.sidebarOpen = false;
+  settingsSidebar.classList.remove("open");
+  if (!uiState.developerDrawerOpen) {
+    screenOverlay.classList.add("hidden");
+  }
+  showStatus(t("status_sidebar_closed"));
+}
+
+function openDeveloperDrawer() {
+  if (!uiState.developerMode) {
+    return;
+  }
+  uiState.developerDrawerOpen = true;
+  developerDrawer.classList.remove("hidden");
+  screenOverlay.classList.remove("hidden");
+}
+
+function closeDeveloperDrawer() {
+  uiState.developerDrawerOpen = false;
+  developerDrawer.classList.add("hidden");
+  if (!uiState.sidebarOpen) {
+    screenOverlay.classList.add("hidden");
+  }
+}
+
+function resetDeveloperState() {
+  uiState.latestResponse = null;
+  uiState.latestDebugLines = [];
+  uiState.latestWorkerResults = [];
+  uiState.latestRouting = null;
+  uiState.latestJudge = null;
+  renderDeveloperTools();
+}
+
+function startAssistantDraft(prompt) {
+  const assistantId = makeId();
+  uiState.currentStream = { assistantId, prompt };
+  pushMessage({
+    id: assistantId,
+    role: "assistant",
+    content: "",
+    status: "streaming",
+    confidence: null,
+    models: [],
+    judgeSummary: t("status_live_answer"),
+    durationMs: null,
+  });
+  return assistantId;
+}
+
+function finalizeAssistantDraft(response) {
+  if (!uiState.currentStream) {
+    return;
+  }
+  const assistantId = uiState.currentStream.assistantId;
+  updateMessage(assistantId, () => ({
+    content: response.final_answer,
+    status: "complete",
+    confidence: response.confidence,
+    models: extractModels(response),
+    judgeSummary: response.judge_summary,
+    durationMs: response.metadata?.duration_ms ?? null,
+  }));
+  uiState.latestResponse = response;
+  uiState.latestWorkerResults = response.worker_results || [];
+  uiState.latestRouting = response.metadata?.routing || null;
+  uiState.latestJudge = {
+    summary: response.judge_summary,
+    confidence: response.confidence,
+    model: response.judge_model,
+  };
+  uiState.currentStream = null;
+  uiState.abortController = null;
+  renderDeveloperTools();
+  updateActionState();
+}
+
+function markAssistantError(message) {
+  if (!uiState.currentStream) {
+    pushMessage({
+      id: makeId(),
+      role: "assistant",
+      content: message,
+      status: "error",
+      confidence: 0,
+      models: [],
+      judgeSummary: message,
+      durationMs: null,
+    });
+    return;
+  }
+  updateMessage(uiState.currentStream.assistantId, () => ({
+    content: message,
+    status: "error",
+    confidence: 0,
+    models: [],
+    judgeSummary: message,
+    durationMs: null,
+  }));
+  uiState.currentStream = null;
+  uiState.abortController = null;
+  updateActionState();
 }
 
 async function readStream(response) {
@@ -739,264 +717,274 @@ async function readStream(response) {
 
 function handleStreamEvent(event) {
   if (event.event === "started") {
-    uiState.currentRequestId = event.data.request_id;
-    renderProgress(8, "queued", t("status_running"));
-    appendDebugLine(`[start] request_id=${event.data.request_id} mode=${event.data.mode}`);
-    showStatus(interpolate(t("status_started"), { count: event.data.worker_count }));
-    return;
-  }
-
-  if (event.event === "progress") {
-    renderProgress(event.data.percent, event.data.stage, event.data.message);
-    return;
-  }
-
-  if (event.event === "worker_result") {
-    workersCard.classList.remove("hidden");
-    workerResults.appendChild(renderWorker(event.data));
-    showStatus(interpolate(t("status_received"), { count: workerResults.children.length }));
     return;
   }
 
   if (event.event === "answer_started") {
-    resultBox.classList.remove("hidden");
-    finalAnswer.textContent = "";
-    judgeSummary.textContent = t("status_live_answer");
-    confidence.textContent = "";
-    cachedFlag.textContent = t("live_draft");
     showStatus(t("status_live_answer"));
     return;
   }
 
   if (event.event === "answer_delta") {
-    resultBox.classList.remove("hidden");
-    finalAnswer.textContent += event.data.delta;
+    if (!uiState.currentStream) {
+      return;
+    }
+    updateMessage(uiState.currentStream.assistantId, (message) => ({
+      content: `${message.content}${event.data.delta}`,
+    }));
     return;
   }
 
-  if (event.event === "judge") {
-    showStatus(interpolate(t("status_judge"), { summary: event.data.summary }));
+  if (event.event === "worker_result") {
+    uiState.latestWorkerResults.push(event.data);
+    renderDeveloperTools();
     return;
   }
 
   if (event.event === "debug") {
-    debugCard.classList.remove("hidden");
-    appendDebugLine(`[${event.data.step}] ${JSON.stringify(event.data.payload)}`);
+    uiState.latestDebugLines.push(`[${event.data.step}] ${JSON.stringify(event.data.payload)}`);
+    renderDeveloperTools();
+    return;
+  }
+
+  if (event.event === "judge") {
+    uiState.latestJudge = event.data;
+    renderDeveloperTools();
     return;
   }
 
   if (event.event === "cache_hit") {
-    showStatus(t("status_cache"));
+    showStatus("Cache hit.");
     return;
   }
 
   if (event.event === "final") {
-    renderProgress(100, "done", t("status_completed"));
-    renderFinal(event.data);
+    finalizeAssistantDraft(event.data);
     showStatus(t("status_completed"));
-    fetchRecentLogs(false).catch(() => {});
+    fetchRecentLogs().catch(() => {});
+    return;
+  }
+
+  if (event.event === "error") {
+    markAssistantError(event.data.detail || t("status_error"));
+    showStatus(event.data.detail || t("status_error"), true);
   }
 }
 
-function setToggle(target, value, kind) {
-  if (!["on", "off"].includes(value)) {
-    throw new Error(t("command_errors").bad_toggle);
-  }
-  const enabled = value === "on";
-  target.checked = enabled;
-  const translationKey =
-    kind === "cache" ? "status_cache_toggle" : kind === "raw" ? "status_raw_toggle" : "status_debug_toggle";
-  const valueKey =
-    kind === "cache"
-      ? enabled ? "cache_on" : "cache_off"
-      : kind === "raw"
-        ? enabled ? "raw_on" : "raw_off"
-        : enabled ? "debug_on" : "debug_off";
-  showStatus(interpolate(t(translationKey), { value: t(valueKey) }));
+function buildPayload() {
+  return {
+    prompt: promptInput.value.trim(),
+    mode: modeSelect.value,
+    use_cache: useCache.checked,
+    include_raw_outputs: developerModeToggle.checked,
+    debug: debugToggle.checked,
+  };
 }
 
-async function executeCommand(rawInput) {
-  const trimmed = rawInput.trim();
-  const [command, ...rest] = trimmed.split(/\s+/);
-  const value = rest.join(" ").trim();
-
-  if (command === "/help") {
-    showCommandResult(t("help_summary"), t("help_answer"));
-    showStatus(t("help_summary"));
-    return true;
+async function runPrompt(promptOverride = null) {
+  const prompt = (promptOverride || promptInput.value).trim();
+  if (!prompt) {
+    return;
   }
 
-  if (command === "/clear") {
-    resetResult();
-    promptInput.value = "";
-    renderProgress(0, "queued", t("progress_waiting"));
-    resetDebugConsole();
-    showStatus(t("status_cleared"));
-    return true;
-  }
+  hideStatus();
+  resetDeveloperState();
+  promptInput.value = promptOverride ? prompt : "";
+  autosizePrompt();
 
-  if (command === "/diag") {
-    showStatus(t("refresh_button"));
-    await fetchDiagnostics(true);
-    showCommandResult(t("diagnostics_header"), JSON.stringify(uiState.diagnostics, null, 2));
-    renderDiagnosticsCard(uiState.diagnostics);
-    return true;
-  }
-
-  if (command === "/models") {
-    showStatus(t("models_header"));
-    await fetchModels(true);
-    showCommandResult(
-      t("models_header"),
-      uiState.models.models.map((item) => `${item.id} [${item.provider}]`).join("\n"),
-    );
-    renderModelsCard(uiState.models);
-    return true;
-  }
-
-  if (command === "/logs") {
-    showStatus(t("status_logs"));
-    await fetchRecentLogs(true);
-    return true;
-  }
-
-  if (command === "/mode") {
-    if (!value) {
-      throw new Error(t("command_errors").missing_value);
-    }
-    if (!["fast", "balanced", "deep", "local"].includes(value)) {
-      throw new Error(t("command_errors").bad_mode);
-    }
-    modeSelect.value = value;
-    showStatus(interpolate(t("status_mode"), { value: t("mode_names")[value] }));
-    return true;
-  }
-
-  if (command === "/theme") {
-    if (!value) {
-      throw new Error(t("command_errors").missing_value);
-    }
-    setTheme(value);
-    showStatus(interpolate(t("status_theme"), { value }));
-    return true;
-  }
-
-  if (command === "/lang") {
-    if (!value) {
-      throw new Error(t("command_errors").missing_value);
-    }
-    setLanguage(value);
-    showStatus(t("status_lang"));
-    return true;
-  }
-
-  if (command === "/cache") {
-    if (!value) {
-      throw new Error(t("command_errors").missing_value);
-    }
-    setToggle(useCache, value, "cache");
-    return true;
-  }
-
-  if (command === "/raw") {
-    if (!value) {
-      throw new Error(t("command_errors").missing_value);
-    }
-    setToggle(includeRaw, value, "raw");
-    return true;
-  }
-
-  if (command === "/debug") {
-    if (!value) {
-      throw new Error(t("command_errors").missing_value);
-    }
-    setToggle(debugToggle, value, "debug");
-    return true;
-  }
-
-  if (command === "/ask") {
-    promptInput.value = value;
-    return false;
-  }
-
-  throw new Error(t("command_errors").unknown);
-}
-
-async function runPrompt() {
-  submitButton.disabled = true;
-  resetResult();
-  resetDebugConsole();
-  debugCard.classList.toggle("hidden", !debugToggle.checked);
-  renderProgress(2, "queued", t("status_running"));
+  uiState.lastPrompt = prompt;
+  pushMessage({
+    id: makeId(),
+    role: "user",
+    content: prompt,
+    status: "complete",
+  });
+  startAssistantDraft(prompt);
   showStatus(t("status_running"));
 
   const payload = {
-    prompt: promptInput.value,
+    prompt,
     mode: modeSelect.value,
     use_cache: useCache.checked,
-    include_raw_outputs: includeRaw.checked,
+    include_raw_outputs: developerModeToggle.checked,
     debug: debugToggle.checked,
   };
+  const controller = new AbortController();
+  uiState.abortController = controller;
+  updateActionState();
 
   try {
     const response = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.detail || "Request failed.");
+      throw new Error(data.detail || t("status_error"));
     }
 
     await readStream(response);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      markAssistantError(t("stopped_status"));
+      showStatus(t("stopped_status"));
+    } else {
+      markAssistantError(error.message || t("status_error"));
+      showStatus(error.message || t("status_error"), true);
+    }
   } finally {
-    submitButton.disabled = false;
+    uiState.currentStream = null;
+    uiState.abortController = null;
+    updateActionState();
   }
+}
+
+async function executeCommand(rawInput) {
+  const [command, ...rest] = rawInput.trim().split(/\s+/);
+  const value = rest.join(" ").trim();
+
+  if (command === "/clear") {
+    uiState.chat = [];
+    uiState.lastPrompt = "";
+    resetDeveloperState();
+    renderChat();
+    showStatus(t("new_chat_status"));
+    return true;
+  }
+
+  if (command === "/mode") {
+    if (!["fast", "balanced", "deep", "local"].includes(value)) {
+      throw new Error(t("command_errors").bad_mode);
+    }
+    modeSelect.value = value;
+    return true;
+  }
+
+  if (command === "/theme") {
+    setTheme(value);
+    return true;
+  }
+
+  if (command === "/lang") {
+    setLanguage(value);
+    return true;
+  }
+
+  if (command === "/debug") {
+    if (!["on", "off"].includes(value)) {
+      throw new Error(t("command_errors").bad_toggle);
+    }
+    debugToggle.checked = value === "on";
+    return true;
+  }
+
+  if (command === "/diag") {
+    await fetchDiagnostics();
+    setDeveloperMode(true);
+    openDeveloperDrawer();
+    return true;
+  }
+
+  if (command === "/models") {
+    await fetchModels();
+    setDeveloperMode(true);
+    openDeveloperDrawer();
+    return true;
+  }
+
+  if (command === "/logs") {
+    await fetchRecentLogs();
+    setDeveloperMode(true);
+    openDeveloperDrawer();
+    return true;
+  }
+
+  throw new Error(t("command_errors").unknown);
+}
+
+function copyLatestAnswer() {
+  const latestAssistant = latestAssistantMessage();
+  if (!latestAssistant?.content) {
+    return;
+  }
+  navigator.clipboard.writeText(latestAssistant.content).then(() => showStatus(t("copied_status")));
+}
+
+function exportChat() {
+  if (!uiState.chat.length) {
+    return;
+  }
+  const payload = uiState.chat.map((item) => ({
+    role: item.role,
+    content: item.content,
+    confidence: item.confidence ?? null,
+    models: item.models ?? [],
+    judgeSummary: item.judgeSummary ?? null,
+  }));
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `deagles-chat-${Date.now()}.json`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  showStatus(t("export_status"));
+}
+
+function newChat() {
+  if (uiState.abortController) {
+    uiState.abortController.abort();
+  }
+  uiState.chat = [];
+  uiState.lastPrompt = "";
+  promptInput.value = "";
+  autosizePrompt();
+  resetDeveloperState();
+  renderChat();
+  showStatus(t("new_chat_status"));
+}
+
+function stopGeneration() {
+  if (!uiState.abortController) {
+    return;
+  }
+  uiState.abortController.abort();
+}
+
+function regenerateLastPrompt() {
+  if (!uiState.lastPrompt || uiState.currentStream) {
+    return;
+  }
+  showStatus(t("regenerated_status"));
+  runPrompt(uiState.lastPrompt).catch((error) => showStatus(error.message || t("status_error"), true));
 }
 
 async function handleSubmission(event) {
   event.preventDefault();
-  const rawPrompt = promptInput.value.trim();
-  if (!rawPrompt) {
+  const raw = promptInput.value.trim();
+  if (!raw) {
     return;
   }
-
   try {
-    if (rawPrompt.startsWith("/") && !rawPrompt.startsWith("/ask ")) {
-      const handled = await executeCommand(rawPrompt);
+    if (raw.startsWith("/")) {
+      const handled = await executeCommand(raw);
       if (handled) {
+        promptInput.value = "";
+        autosizePrompt();
         return;
       }
-    } else if (rawPrompt.startsWith("/ask ")) {
-      promptInput.value = rawPrompt.replace(/^\/ask\s+/, "");
     }
-
     await runPrompt();
   } catch (error) {
-    showStatus(error.message || "Unexpected error.", true);
-    submitButton.disabled = false;
+    showStatus(error.message || t("status_error"), true);
   }
-}
-
-function bindQuickCommands() {
-  document.querySelectorAll("[data-command]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const command = button.dataset.command;
-      promptInput.value = command;
-      promptInput.focus();
-      try {
-        await executeCommand(command);
-      } catch (error) {
-        showStatus(error.message || "Unexpected error.", true);
-      }
-    });
-  });
 }
 
 form.addEventListener("submit", handleSubmission);
-
+promptInput.addEventListener("input", autosizePrompt);
 promptInput.addEventListener("keydown", async (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
@@ -1004,10 +992,24 @@ promptInput.addEventListener("keydown", async (event) => {
   }
 });
 
+newChatButton.addEventListener("click", newChat);
+regenerateButton.addEventListener("click", regenerateLastPrompt);
+copyAnswerButton.addEventListener("click", copyLatestAnswer);
+exportChatButton.addEventListener("click", exportChat);
+stopButton.addEventListener("click", stopGeneration);
+developerToolsButton.addEventListener("click", openDeveloperDrawer);
+settingsButton.addEventListener("click", openSidebar);
+closeDeveloperButton.addEventListener("click", closeDeveloperDrawer);
+openSidebarButton.addEventListener("click", openSidebar);
+closeSidebarButton.addEventListener("click", closeSidebar);
+screenOverlay.addEventListener("click", () => {
+  closeSidebar();
+  closeDeveloperDrawer();
+});
+
 languageSelect.addEventListener("change", () => {
   try {
     setLanguage(languageSelect.value);
-    showStatus(t("status_lang"));
   } catch (error) {
     showStatus(error.message, true);
   }
@@ -1016,47 +1018,27 @@ languageSelect.addEventListener("change", () => {
 themeSelect.addEventListener("change", () => {
   try {
     setTheme(themeSelect.value);
-    showStatus(interpolate(t("status_theme"), { value: themeSelect.value }));
   } catch (error) {
     showStatus(error.message, true);
   }
 });
 
-debugToggle.addEventListener("change", () => {
-  const value = debugToggle.checked ? t("debug_on") : t("debug_off");
-  debugCard.classList.toggle("hidden", !debugToggle.checked && !debugConsole.textContent.trim());
-  showStatus(interpolate(t("status_debug_toggle"), { value }));
-});
-
-refreshRuntimeButton.addEventListener("click", async () => {
-  try {
-    showStatus(t("refresh_button"));
-    await Promise.all([fetchDiagnostics(true), fetchModels(false), fetchRecentLogs(false)]);
-    showStatus(t("status_completed"));
-  } catch (error) {
-    showStatus(error.message || "Unexpected error.", true);
-  }
+developerModeToggle.addEventListener("change", () => {
+  setDeveloperMode(developerModeToggle.checked);
+  showStatus(developerModeToggle.checked ? t("status_debug_on") : t("status_debug_off"));
 });
 
 async function bootstrap() {
-  try {
-    setTheme(uiState.theme);
-  } catch {
-    setTheme("coffee");
-  }
-
-  try {
-    setLanguage(uiState.lang);
-  } catch {
-    setLanguage("en");
-  }
-
-  resetDebugConsole();
-  renderProgress(0, "queued", t("progress_waiting"));
-  bindQuickCommands();
-  await Promise.all([fetchDiagnostics(false), fetchModels(false), fetchRecentLogs(false)]);
+  setTheme(uiState.theme);
+  setDeveloperMode(uiState.developerMode);
+  setLanguage(uiState.lang);
+  debugConsole.textContent = t("debug_console_empty");
+  renderChat();
+  autosizePrompt();
+  await Promise.all([fetchDiagnostics(), fetchModels(), fetchRecentLogs()]);
+  updateActionState();
 }
 
 bootstrap().catch((error) => {
-  showStatus(error.message || "Unexpected error.", true);
+  showStatus(error.message || t("status_error"), true);
 });
