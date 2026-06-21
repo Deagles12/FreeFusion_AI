@@ -86,6 +86,7 @@ const translations = {
     status_completed: "Completed.",
     status_started: "Started {count} worker models...",
     status_received: "Received {count} worker result(s)...",
+    status_live_answer: "Streaming draft answer...",
     status_judge: "Judge step: {summary}",
     status_cache: "Cached response returned.",
     status_theme: "Theme switched to {value}.",
@@ -107,6 +108,7 @@ const translations = {
     debug_off: "disabled",
     cache_hit: "Cache hit",
     fresh_run: "Fresh run",
+    live_draft: "Live draft",
     diagnostics_header: "Runtime diagnostics",
     models_header: "Configured worker models",
     history_empty: "No requests logged yet.",
@@ -217,6 +219,7 @@ const translations = {
     status_completed: "Готово.",
     status_started: "Запущено моделей: {count}.",
     status_received: "Отримано відповідей моделей: {count}.",
+    status_live_answer: "Пишу відповідь у реальному часі...",
     status_judge: "Judge-етап: {summary}",
     status_cache: "Повернуто кешовану відповідь.",
     status_theme: "Тему змінено на {value}.",
@@ -238,6 +241,7 @@ const translations = {
     debug_off: "вимкнено",
     cache_hit: "Кеш",
     fresh_run: "Новий запуск",
+    live_draft: "Чернетка наживо",
     diagnostics_header: "Діагностика runtime",
     models_header: "Налаштовані worker-моделі",
     history_empty: "Поки що немає журналу запитів.",
@@ -751,6 +755,22 @@ function handleStreamEvent(event) {
     workersCard.classList.remove("hidden");
     workerResults.appendChild(renderWorker(event.data));
     showStatus(interpolate(t("status_received"), { count: workerResults.children.length }));
+    return;
+  }
+
+  if (event.event === "answer_started") {
+    resultBox.classList.remove("hidden");
+    finalAnswer.textContent = "";
+    judgeSummary.textContent = t("status_live_answer");
+    confidence.textContent = "";
+    cachedFlag.textContent = t("live_draft");
+    showStatus(t("status_live_answer"));
+    return;
+  }
+
+  if (event.event === "answer_delta") {
+    resultBox.classList.remove("hidden");
+    finalAnswer.textContent += event.data.delta;
     return;
   }
 

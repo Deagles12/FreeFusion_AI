@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,6 +22,9 @@ class BaseProvider(ABC):
     async def check_availability(self) -> tuple[bool, str | None]:
         return True, None
 
+    def supports_streaming(self) -> bool:
+        return False
+
     @abstractmethod
     async def generate(
         self,
@@ -30,6 +34,16 @@ class BaseProvider(ABC):
         json_mode: bool = False,
     ) -> ProviderResponse:
         raise NotImplementedError
+
+    async def stream_generate(
+        self,
+        model: ModelDescriptor,
+        prompt: str,
+        system_prompt: str,
+        json_mode: bool = False,
+    ) -> AsyncIterator[str]:
+        response = await self.generate(model, prompt, system_prompt, json_mode=json_mode)
+        yield response.text
 
     @staticmethod
     def _coerce_content(value: Any) -> str:

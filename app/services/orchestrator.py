@@ -359,6 +359,18 @@ class Orchestrator:
         emit: Emitter | None,
         score_map: dict[str, float],
     ) -> list[WorkerResponse]:
+        if emit and len(workers) == 1:
+            return [
+                await self._run_worker(
+                    workers[0],
+                    prompt,
+                    mode,
+                    request_id,
+                    score_map.get(workers[0].id),
+                    emit=emit,
+                )
+            ]
+
         tasks = [
             asyncio.create_task(self._run_worker(model, prompt, mode, request_id, score_map.get(model.id)))
             for model in workers
@@ -414,6 +426,7 @@ class Orchestrator:
         mode: Mode,
         request_id: int,
         routed_score: float | None,
+        emit: Emitter | None = None,
     ) -> WorkerResponse:
         provider = self._providers.get(model.provider)
         if not provider:
@@ -458,12 +471,30 @@ class Orchestrator:
 
         await self._store.increment_model_usage(model.id)
         start = time.perf_counter()
+        system_prompt = model.system_prompt or worker_prompt(mode)
+        if emit and provider.supports_streaming():
+            try:
+                result = await self._run_streaming_worker(
+                    provider=provider,
+                    model=model,
+                    prompt=prompt,
+                    system_prompt=system_prompt,
+                    request_id=request_id,
+                    routed_score=routed_score,
+                    started_at=start,
+                    emit=emit,
+                )
+                await self._store.log_model_result(request_id, result)
+                return result
+            except Exception:
+                pass
+
         provider_result, attempts, last_error = await self._reliability.call_with_retry(
             model.id,
             lambda: provider.generate(
                 model=model,
                 prompt=prompt,
-                system_prompt=model.system_prompt or worker_prompt(mode),
+                system_prompt=system_prompt,
                 json_mode=False,
             ),
         )
@@ -495,6 +526,55 @@ class Orchestrator:
 
         await self._store.log_model_result(request_id, result)
         return result
+
+    async def _run_streaming_worker(
+        self,
+        provider: BaseProvider,
+        model: ModelDescriptor,
+        prompt: str,
+        system_prompt: str,
+        request_id: int,
+        routed_score: float | None,
+        started_at: float,
+        emit: Emitter,
+    ) -> WorkerResponse:
+        await emit(
+            "answer_started",
+            {
+                "request_id": request_id,
+                "model_id": model.id,
+                "label": model.label,
+                "provider": model.provider,
+            },
+        )
+        chunks: list[str] = []
+        async for chunk in provider.stream_generate(
+            model=model,
+            prompt=prompt,
+            system_prompt=system_prompt,
+            json_mode=False,
+        ):
+            chunks.append(chunk)
+            await emit(
+                "answer_delta",
+                {
+                    "request_id": request_id,
+                    "model_id": model.id,
+                    "delta": chunk,
+                },
+            )
+
+        latency_ms = int((time.perf_counter() - started_at) * 1000)
+        return WorkerResponse(
+            model_id=model.id,
+            label=model.label,
+            provider=model.provider,
+            status="ok",
+            text="".join(chunks).strip(),
+            latency_ms=latency_ms,
+            attempts=1,
+            routed_score=routed_score,
+        )
 
     async def _finalize_request_log(
         self,

@@ -1,9 +1,11 @@
 import asyncio
 import os
+import threading
+from collections.abc import AsyncIterator
 from typing import Any
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStreamer
 
 from app.config import Settings
 from app.schemas import ModelDescriptor
@@ -25,6 +27,9 @@ class LocalTransformersProvider(BaseProvider):
 
     async def check_availability(self) -> tuple[bool, str | None]:
         return True, None
+
+    def supports_streaming(self) -> bool:
+        return True
 
     async def generate(
         self,
@@ -49,6 +54,19 @@ class LocalTransformersProvider(BaseProvider):
             prompt_tokens=result["prompt_tokens"],
             completion_tokens=result["completion_tokens"],
         )
+
+    async def stream_generate(
+        self,
+        model: ModelDescriptor,
+        prompt: str,
+        system_prompt: str,
+        json_mode: bool = False,
+    ) -> AsyncIterator[str]:
+        tokenizer, loaded_model = await self._ensure_loaded(model.model)
+        prompt_text = self._build_prompt(tokenizer, prompt, system_prompt, json_mode)
+        for chunk in self._stream_generate_sync(tokenizer, loaded_model, prompt_text, model.max_tokens, model.temperature):
+            if chunk:
+                yield chunk
 
     async def _ensure_loaded(self, model_name: str) -> tuple[Any, Any]:
         if model_name in self._tokenizers and model_name in self._models:
@@ -121,3 +139,28 @@ class LocalTransformersProvider(BaseProvider):
             "prompt_tokens": prompt_tokens,
             "completion_tokens": int(new_tokens.shape[0]),
         }
+
+    def _stream_generate_sync(
+        self,
+        tokenizer: Any,
+        loaded_model: Any,
+        prompt_text: str,
+        max_tokens: int,
+        temperature: float,
+    ):
+        inputs = tokenizer(prompt_text, return_tensors="pt")
+        streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+        generation_kwargs = {
+            **inputs,
+            "max_new_tokens": max_tokens,
+            "do_sample": temperature > 0.05,
+            "temperature": max(temperature, 0.05),
+            "top_p": 0.9,
+            "pad_token_id": tokenizer.eos_token_id,
+            "streamer": streamer,
+        }
+        worker = threading.Thread(target=loaded_model.generate, kwargs=generation_kwargs, daemon=True)
+        worker.start()
+        for chunk in streamer:
+            yield chunk
+        worker.join()
