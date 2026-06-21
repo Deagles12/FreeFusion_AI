@@ -16,6 +16,14 @@ const developerDrawer = document.getElementById("developer-drawer");
 const screenOverlay = document.getElementById("screen-overlay");
 const chatThread = document.getElementById("chat-thread");
 const statusBanner = document.getElementById("status-banner");
+const requestPanel = document.getElementById("request-panel");
+const requestStatusPill = document.getElementById("request-status-pill");
+const requestStatusText = document.getElementById("request-status-text");
+const progressFill = document.getElementById("progress-fill");
+const progressPercent = document.getElementById("progress-percent");
+const progressMessage = document.getElementById("progress-message");
+const stageList = document.getElementById("stage-list");
+const activeModelsList = document.getElementById("active-models-list");
 const modeSelect = document.getElementById("mode");
 const languageSelect = document.getElementById("language-select");
 const themeSelect = document.getElementById("theme-select");
@@ -32,6 +40,15 @@ const debugConsole = document.getElementById("debug-console");
 
 const THEMES = ["black", "coffee", "green"];
 const LANGUAGES = ["en", "uk"];
+const REQUEST_STAGES = [
+  "request_received",
+  "launch_models",
+  "receiving_answers",
+  "judge_analysis",
+  "final_assembly",
+  "done",
+];
+const TERMINAL_MODEL_STATUSES = new Set(["ok", "error", "skipped"]);
 
 const translations = {
   en: {
@@ -68,7 +85,6 @@ const translations = {
     user_label: "You",
     assistant_label: "Deagles AI",
     live_badge: "Generating",
-    draft_badge: "Live draft",
     confidence_badge: "Confidence",
     models_badge: "Models",
     duration_badge: "Duration",
@@ -78,15 +94,22 @@ const translations = {
     stopped_status: "Generation stopped.",
     regenerated_status: "Regenerating the last prompt.",
     status_running: "Generating answer...",
-    status_live_answer: "Streaming draft answer...",
+    status_live_answer: "Streaming answer...",
     status_completed: "Answer ready.",
     status_error: "Request failed.",
     status_debug_on: "Developer Mode enabled.",
     status_debug_off: "Developer Mode disabled.",
     status_sidebar_open: "Settings opened.",
     status_sidebar_closed: "Settings closed.",
+    status_ready: "Ready to work.",
+    status_waiting: "Waiting for the next request.",
+    status_model_error: "A model returned an error.",
     history_empty: "No requests yet.",
     dev_disabled: "Enable Developer Mode to inspect routing, workers, and logs.",
+    system_status_title: "System status",
+    progress_title: "Request progress",
+    active_models_title: "Active models",
+    no_models_active: "Models will appear here when the request starts.",
     runtime_labels: {
       ollama: "Ollama executable",
       docker: "Docker executable",
@@ -107,9 +130,39 @@ const translations = {
     diagnostics_no: "no",
     worker_error: "Error",
     worker_empty: "[empty]",
+    stage_labels: {
+      request_received: "Request received",
+      launch_models: "Launching models",
+      receiving_answers: "Receiving answers",
+      judge_analysis: "Judge analysis",
+      final_assembly: "Final answer",
+      done: "Done",
+    },
+    stage_statuses: {
+      pending: "Waiting",
+      running: "Running",
+      completed: "Completed",
+      error: "Error",
+    },
+    model_statuses: {
+      pending: "Waiting",
+      running: "Working",
+      ok: "Replied",
+      error: "Error",
+      skipped: "Skipped",
+    },
+    request_states: {
+      idle: "Ready to work",
+      request_received: "Request received",
+      launch_models: "Launching models",
+      receiving_answers: "Receiving answers",
+      judge_analysis: "Judge analysis",
+      final_assembly: "Building final answer",
+      done: "Completed",
+      error: "Error",
+    },
     command_errors: {
       unknown: "Unknown command.",
-      missing_value: "Command is missing a value.",
       bad_mode: "Mode must be fast, balanced, deep, or local.",
       bad_theme: "Theme must be black, coffee, or green.",
       bad_lang: "Language must be en or uk.",
@@ -151,7 +204,6 @@ const translations = {
     user_label: "Ви",
     assistant_label: "Deagles AI",
     live_badge: "Генерація",
-    draft_badge: "Чернетка наживо",
     confidence_badge: "Впевненість",
     models_badge: "Моделі",
     duration_badge: "Тривалість",
@@ -168,8 +220,15 @@ const translations = {
     status_debug_off: "Developer Mode вимкнено.",
     status_sidebar_open: "Бокову панель відкрито.",
     status_sidebar_closed: "Бокову панель закрито.",
+    status_ready: "Готовий до роботи.",
+    status_waiting: "Очікую наступний запит.",
+    status_model_error: "Одна з моделей повернула помилку.",
     history_empty: "Ще немає запитів.",
     dev_disabled: "Увімкніть Developer Mode, щоб бачити routing, worker outputs і логи.",
+    system_status_title: "Стан системи",
+    progress_title: "Прогрес запиту",
+    active_models_title: "Активні моделі",
+    no_models_active: "Моделі з'являться тут після старту запиту.",
     runtime_labels: {
       ollama: "Виконуваний файл Ollama",
       docker: "Виконуваний файл Docker",
@@ -190,9 +249,39 @@ const translations = {
     diagnostics_no: "ні",
     worker_error: "Помилка",
     worker_empty: "[порожньо]",
+    stage_labels: {
+      request_received: "Запит отримано",
+      launch_models: "Запуск моделей",
+      receiving_answers: "Отримання відповідей",
+      judge_analysis: "Аналіз Judge",
+      final_assembly: "Фінальна відповідь",
+      done: "Готово",
+    },
+    stage_statuses: {
+      pending: "Очікує",
+      running: "Виконується",
+      completed: "Завершено",
+      error: "Помилка",
+    },
+    model_statuses: {
+      pending: "Очікує",
+      running: "Працює",
+      ok: "Відповіла",
+      error: "Помилка",
+      skipped: "Пропущено",
+    },
+    request_states: {
+      idle: "Готовий до роботи",
+      request_received: "Запит отримано",
+      launch_models: "Запуск моделей",
+      receiving_answers: "Отримання відповідей",
+      judge_analysis: "Аналіз Judge",
+      final_assembly: "Формування відповіді",
+      done: "Готово",
+      error: "Помилка",
+    },
     command_errors: {
       unknown: "Невідома команда.",
-      missing_value: "Для команди бракує значення.",
       bad_mode: "Режим має бути fast, balanced, deep або local.",
       bad_theme: "Тема має бути black, coffee або green.",
       bad_lang: "Мова має бути en або uk.",
@@ -201,6 +290,25 @@ const translations = {
     debug_console_empty: "Поки немає debug подій.",
   },
 };
+
+function buildStageState() {
+  return Object.fromEntries(
+    REQUEST_STAGES.map((stage) => [stage, { status: stage === "request_received" ? "pending" : "pending" }]),
+  );
+}
+
+function createRequestState() {
+  return {
+    requestId: null,
+    mode: modeSelect ? modeSelect.value : "balanced",
+    stage: "idle",
+    percent: 0,
+    message: "",
+    models: {},
+    stages: buildStageState(),
+    hadError: false,
+  };
+}
 
 const uiState = {
   lang: localStorage.getItem("deagles-lang") || "uk",
@@ -220,6 +328,7 @@ const uiState = {
   abortController: null,
   sidebarOpen: false,
   developerDrawerOpen: false,
+  requestState: createRequestState(),
 };
 
 function t(key) {
@@ -227,10 +336,18 @@ function t(key) {
 }
 
 function escapeHtml(value) {
-  return value
+  return String(value == null ? "" : value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+function sanitizeUrl(url) {
+  const normalized = String(url || "").replaceAll("&amp;", "&");
+  if (/^(https?:\/\/|mailto:)/i.test(normalized)) {
+    return normalized;
+  }
+  return null;
 }
 
 function showStatus(message, isError = false) {
@@ -287,6 +404,7 @@ function applyTranslations() {
   if (!uiState.latestDebugLines.length) {
     debugConsole.textContent = t("debug_console_empty");
   }
+  renderRequestPanel();
   renderChat();
   renderDeveloperTools();
 }
@@ -319,6 +437,247 @@ function formatModels(message) {
   return labels.length ? labels.join(", ") : "—";
 }
 
+function formatPercent(value) {
+  return `${Math.max(0, Math.min(100, Math.round(value || 0)))}%`;
+}
+
+function normalizeStage(rawStage) {
+  const stageMap = {
+    queued: "request_received",
+    workers: "receiving_answers",
+    request_received: "request_received",
+    launch_models: "launch_models",
+    receiving_answers: "receiving_answers",
+    judge_analysis: "judge_analysis",
+    final_assembly: "final_assembly",
+    done: "done",
+  };
+  return stageMap[rawStage] || "request_received";
+}
+
+function buildInlineCodeToken(index) {
+  return `@@CODE_SPAN_${index}@@`;
+}
+
+function buildBlockToken(index) {
+  return `@@BLOCK_${index}@@`;
+}
+
+function renderInlineMarkdown(source) {
+  const codeSpans = [];
+  let text = String(source == null ? "" : source).replace(/`([^`\n]+)`/g, (_, code) => {
+    const token = buildInlineCodeToken(codeSpans.length);
+    codeSpans.push(`<code>${escapeHtml(code)}</code>`);
+    return token;
+  });
+
+  text = escapeHtml(text);
+
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
+    const safeUrl = sanitizeUrl(url);
+    if (!safeUrl) {
+      return escapeHtml(label);
+    }
+    return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noreferrer noopener">${label}</a>`;
+  });
+
+  text = text
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
+
+  codeSpans.forEach((markup, index) => {
+    text = text.replaceAll(buildInlineCodeToken(index), markup);
+  });
+  return text;
+}
+
+function splitTableRow(line) {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+function renderMarkdown(markdown) {
+  const input = String(markdown == null ? "" : markdown).replace(/\r\n?/g, "\n").trim();
+  if (!input) {
+    return "";
+  }
+
+  const blocks = [];
+  let prepared = input.replace(/```([a-zA-Z0-9_-]+)?\n([\s\S]*?)```/g, (_, lang, code) => {
+    const token = buildBlockToken(blocks.length);
+    const language = lang ? ` data-lang="${escapeHtml(lang)}"` : "";
+    blocks.push(
+      `<pre class="markdown-code-block"><code${language}>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`,
+    );
+    return token;
+  });
+
+  const parts = prepared.split(/\n{2,}/).map((item) => item.trim()).filter(Boolean);
+  const html = parts.map((block) => {
+    const blockIndexMatch = block.match(/^@@BLOCK_(\d+)@@$/);
+    if (blockIndexMatch) {
+      return blocks[Number(blockIndexMatch[1])];
+    }
+
+    if (/^#{1,6}\s+/.test(block) && !block.includes("\n")) {
+      const [, hashes, value] = block.match(/^(#{1,6})\s+(.+)$/) || [];
+      const level = Math.min(hashes.length, 6);
+      return `<h${level}>${renderInlineMarkdown(value)}</h${level}>`;
+    }
+
+    if (/^(-{3,}|\*{3,})$/.test(block)) {
+      return "<hr />";
+    }
+
+    const lines = block.split("\n");
+    const tableSeparator = lines[1] ? lines[1].trim() : "";
+    const looksLikeTable =
+      lines.length >= 2 &&
+      lines.every((line) => line.includes("|")) &&
+      /^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(tableSeparator || "");
+
+    if (looksLikeTable) {
+      const headers = splitTableRow(lines[0]);
+      const rows = lines.slice(2).map(splitTableRow);
+      return `
+        <div class="markdown-table-wrap">
+          <table>
+            <thead>
+              <tr>${headers.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("")}</tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map(
+                  (row) =>
+                    `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join("")}</tr>`,
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    if (lines.every((line) => /^\s*>\s?/.test(line))) {
+      const quote = lines.map((line) => line.replace(/^\s*>\s?/, "")).join("\n");
+      return `<blockquote>${renderMarkdown(quote)}</blockquote>`;
+    }
+
+    if (lines.every((line) => /^\d+\.\s+/.test(line))) {
+      return `<ol>${lines
+        .map((line) => line.replace(/^\d+\.\s+/, ""))
+        .map((line) => `<li>${renderInlineMarkdown(line)}</li>`)
+        .join("")}</ol>`;
+    }
+
+    if (lines.every((line) => /^[-*+]\s+/.test(line))) {
+      return `<ul>${lines
+        .map((line) => line.replace(/^[-*+]\s+/, ""))
+        .map((line) => `<li>${renderInlineMarkdown(line)}</li>`)
+        .join("")}</ul>`;
+    }
+
+    const paragraph = lines
+      .map((line) => {
+        const tokenMatch = line.match(/^@@BLOCK_(\d+)@@$/);
+        if (tokenMatch) {
+          return blocks[Number(tokenMatch[1])];
+        }
+        return renderInlineMarkdown(line);
+      })
+      .join("<br />");
+
+    return `<p>${paragraph}</p>`;
+  });
+
+  return html.join("");
+}
+
+function renderPlainText(text) {
+  return escapeHtml(text || "").replace(/\n/g, "<br />");
+}
+
+function getStageStateLabel(status) {
+  return t("stage_statuses")[status] || t("stage_statuses").pending;
+}
+
+function getModelStateLabel(status) {
+  return t("model_statuses")[status] || status;
+}
+
+function getSystemStateLabel(state) {
+  return t("request_states")[state] || t("request_states").idle;
+}
+
+function getStatusTone(status) {
+  if (status === "error") {
+    return "error";
+  }
+  if (status === "done" || status === "completed" || status === "ok") {
+    return "done";
+  }
+  if (status === "running" || status === "request_received" || status === "launch_models" || status === "receiving_answers" || status === "judge_analysis" || status === "final_assembly") {
+    return "running";
+  }
+  return "idle";
+}
+
+function renderStageCards() {
+  return REQUEST_STAGES.map((stage) => {
+    const stageState = uiState.requestState.stages[stage];
+    const state = stageState ? stageState.status : "pending";
+    return `
+      <article class="stage-card ${state}">
+        <strong>${escapeHtml(t("stage_labels")[stage])}</strong>
+        <span>${escapeHtml(getStageStateLabel(state))}</span>
+      </article>
+    `;
+  }).join("");
+}
+
+function renderModelChips() {
+  const models = Object.values(uiState.requestState.models);
+  if (!models.length) {
+    return `<div class="model-status-empty">${escapeHtml(t("no_models_active"))}</div>`;
+  }
+
+  return models
+    .map(
+      (model) => `
+        <article class="model-status-chip ${getStatusTone(model.status)}">
+          <div>
+            <strong>${escapeHtml(model.label || model.model_id || "Model")}</strong>
+            <span>${escapeHtml(model.provider || "")}</span>
+          </div>
+          <div class="model-status-meta">
+            <span class="pill small">${escapeHtml(getModelStateLabel(model.status))}</span>
+            ${model.latency_ms != null ? `<span>${escapeHtml(`${model.latency_ms} ms`)}</span>` : ""}
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+}
+
+function renderRequestPanel() {
+  const systemState = uiState.requestState.hadError ? "error" : uiState.requestState.stage;
+  requestStatusPill.className = `system-pill ${getStatusTone(systemState)}`;
+  requestStatusPill.textContent = getSystemStateLabel(systemState);
+  requestStatusText.textContent = uiState.requestState.message || t("status_waiting");
+  progressFill.style.width = `${Math.max(0, Math.min(100, uiState.requestState.percent || 0))}%`;
+  progressPercent.textContent = formatPercent(uiState.requestState.percent);
+  progressMessage.textContent = uiState.requestState.message || t("status_waiting");
+  stageList.innerHTML = renderStageCards();
+  activeModelsList.innerHTML = renderModelChips();
+  requestPanel.classList.remove("hidden");
+}
+
 function renderMessage(message) {
   const title = message.role === "user" ? t("user_label") : t("assistant_label");
   const confidence = message.confidence != null ? `${Math.round(message.confidence * 100)}%` : null;
@@ -330,12 +689,17 @@ function renderMessage(message) {
   if (message.role === "assistant" && confidence) {
     badges.push(`<span class="pill">${escapeHtml(t("confidence_badge"))}: ${escapeHtml(confidence)}</span>`);
   }
-  if (message.role === "assistant" && message.models?.length) {
+  if (message.role === "assistant" && message.models && message.models.length) {
     badges.push(`<span class="pill">${escapeHtml(t("models_badge"))}: ${escapeHtml(formatModels(message))}</span>`);
   }
   if (message.role === "assistant" && duration) {
     badges.push(`<span class="pill">${escapeHtml(t("duration_badge"))}: ${escapeHtml(duration)}</span>`);
   }
+
+  const content =
+    message.role === "assistant"
+      ? renderMarkdown(message.content || "")
+      : `<p>${renderPlainText(message.content || "")}</p>`;
 
   return `
     <div class="message-row ${message.role}">
@@ -344,13 +708,16 @@ function renderMessage(message) {
           <h3 class="message-title">${escapeHtml(title)}</h3>
           <div class="badge-row">${badges.join("")}</div>
         </div>
-        <pre class="message-content">${escapeHtml(message.content || "")}</pre>
+        <div class="message-content markdown-body">${content}</div>
         ${
-          message.role === "assistant"
+          message.role === "assistant" && message.judgeSummary
             ? `
               <div class="message-footer">
                 <div class="stack-list">
-                  ${message.judgeSummary ? `<div class="stack-item"><strong>${escapeHtml(t("judge_title"))}</strong><p>${escapeHtml(message.judgeSummary)}</p></div>` : ""}
+                  <div class="stack-item">
+                    <strong>${escapeHtml(t("judge_title"))}</strong>
+                    <p>${escapeHtml(message.judgeSummary)}</p>
+                  </div>
                 </div>
               </div>
             `
@@ -361,6 +728,12 @@ function renderMessage(message) {
   `;
 }
 
+function scrollChatToBottom() {
+  requestAnimationFrame(() => {
+    chatThread.scrollTop = chatThread.scrollHeight;
+  });
+}
+
 function renderChat() {
   if (!uiState.chat.length) {
     chatThread.innerHTML = renderWelcome();
@@ -368,7 +741,7 @@ function renderChat() {
     return;
   }
   chatThread.innerHTML = uiState.chat.map(renderMessage).join("");
-  chatThread.scrollTop = chatThread.scrollHeight;
+  scrollChatToBottom();
   updateActionState();
 }
 
@@ -377,7 +750,7 @@ function updateActionState() {
   const hasChat = uiState.chat.length > 0;
   stopButton.disabled = !uiState.currentStream;
   regenerateButton.disabled = !uiState.lastPrompt || Boolean(uiState.currentStream);
-  copyAnswerButton.disabled = !latestAssistant?.content;
+  copyAnswerButton.disabled = !(latestAssistant && latestAssistant.content);
   exportChatButton.disabled = !hasChat;
   submitButton.disabled = Boolean(uiState.currentStream);
 }
@@ -402,7 +775,7 @@ function extractModels(response) {
   if (labels.length) {
     return labels;
   }
-  return response.metadata?.routing?.selected_model_labels || [];
+  return (response.metadata && response.metadata.routing && response.metadata.routing.selected_model_labels) || [];
 }
 
 function renderKeyValueTile(title, text) {
@@ -423,7 +796,7 @@ function renderWorkerTile(result) {
   title.textContent = `${result.label} (${result.model_id})`;
   const meta = document.createElement("p");
   meta.className = "worker-answer";
-  meta.textContent = `${result.provider} • ${result.status} • ${result.latency_ms ?? "-"} ms`;
+  meta.textContent = `${result.provider} • ${result.status} • ${result.latency_ms != null ? result.latency_ms : "-"} ms`;
   const body = document.createElement("pre");
   body.className = "worker-answer";
   body.textContent = result.error ? `${t("worker_error")}: ${result.error}` : result.text || t("worker_empty");
@@ -448,7 +821,14 @@ function renderRuntimeSummary() {
     [labels.docker, uiState.diagnostics.executables.docker ? yes : no],
     [labels.ollama_api_reachable, uiState.diagnostics.services.ollama_api_reachable ? yes : no],
     [labels.routing_ready, uiState.diagnostics.services.routing_ready ? yes : no],
-    [labels.local_transformers, uiState.diagnostics.providers?.local_transformers?.available ? yes : no],
+    [
+      labels.local_transformers,
+      uiState.diagnostics.providers &&
+      uiState.diagnostics.providers.local_transformers &&
+      uiState.diagnostics.providers.local_transformers.available
+        ? yes
+        : no,
+    ],
     [labels.openrouter_configured, uiState.diagnostics.api_keys.openrouter_configured ? yes : no],
     [labels.gemini_configured, uiState.diagnostics.api_keys.gemini_configured ? yes : no],
     [labels.telegram_configured, uiState.diagnostics.api_keys.telegram_configured ? yes : no],
@@ -487,7 +867,7 @@ function renderHistorySummary() {
   uiState.logs.slice(0, 8).forEach((log) => {
     historySummary.appendChild(
       renderKeyValueTile(
-        `#${log.id} • ${log.mode} • ${log.duration_ms ?? "-"} ms`,
+        `#${log.id} • ${log.mode} • ${log.duration_ms != null ? log.duration_ms : "-"} ms`,
         `${log.prompt.slice(0, 120)}\nstatus: ${log.status}, workers: ${log.successful_workers}/${log.worker_count}`,
       ),
     );
@@ -505,13 +885,18 @@ function renderDeveloperSnapshot() {
     return;
   }
   const metadata = uiState.latestResponse.metadata || {};
-  developerSnapshot.appendChild(renderKeyValueTile("request_id", String(metadata.request_id ?? "-")));
+  developerSnapshot.appendChild(
+    renderKeyValueTile("request_id", String(metadata.request_id != null ? metadata.request_id : "-")),
+  );
   developerSnapshot.appendChild(renderKeyValueTile("requested_mode", metadata.requested_mode || "-"));
   developerSnapshot.appendChild(renderKeyValueTile("effective_mode", metadata.effective_mode || "-"));
-  developerSnapshot.appendChild(renderKeyValueTile("successful_workers", String(metadata.successful_workers ?? 0)));
   developerSnapshot.appendChild(
-    renderKeyValueTile("routing", JSON.stringify(metadata.routing || {}, null, 2)),
+    renderKeyValueTile(
+      "successful_workers",
+      String(metadata.successful_workers != null ? metadata.successful_workers : 0),
+    ),
   );
+  developerSnapshot.appendChild(renderKeyValueTile("routing", JSON.stringify(metadata.routing || {}, null, 2)));
 }
 
 function renderWorkerResults() {
@@ -613,13 +998,109 @@ function closeDeveloperDrawer() {
   }
 }
 
+function resetRequestState() {
+  uiState.requestState = createRequestState();
+  uiState.requestState.message = t("status_ready");
+  renderRequestPanel();
+}
+
 function resetDeveloperState() {
   uiState.latestResponse = null;
   uiState.latestDebugLines = [];
   uiState.latestWorkerResults = [];
   uiState.latestRouting = null;
   uiState.latestJudge = null;
+  resetRequestState();
   renderDeveloperTools();
+}
+
+function seedModels(models = [], labels = []) {
+  models.forEach((modelId, index) => {
+    if (!uiState.requestState.models[modelId]) {
+      uiState.requestState.models[modelId] = {
+        model_id: modelId,
+        label: labels[index] || modelId,
+        provider: "",
+        status: "pending",
+      };
+    }
+  });
+}
+
+function setActiveStage(stage, percent, message) {
+  const normalizedStage = normalizeStage(stage);
+  const stageIndex = REQUEST_STAGES.indexOf(normalizedStage);
+  REQUEST_STAGES.forEach((item, index) => {
+    if (uiState.requestState.stages[item] && uiState.requestState.stages[item].status === "error") {
+      return;
+    }
+    if (normalizedStage === "done") {
+      uiState.requestState.stages[item] = { status: "completed" };
+      return;
+    }
+    if (index < stageIndex) {
+      uiState.requestState.stages[item] = { status: "completed" };
+      return;
+    }
+    if (index === stageIndex) {
+      uiState.requestState.stages[item] = { status: "running" };
+      return;
+    }
+    uiState.requestState.stages[item] = { status: "pending" };
+  });
+  uiState.requestState.stage = normalizedStage;
+  uiState.requestState.percent = percent != null ? percent : uiState.requestState.percent;
+  uiState.requestState.message = message || getSystemStateLabel(normalizedStage);
+  renderRequestPanel();
+}
+
+function markRequestError(message) {
+  const currentStage = normalizeStage(uiState.requestState.stage === "idle" ? "request_received" : uiState.requestState.stage);
+  uiState.requestState.hadError = true;
+  uiState.requestState.message = message || t("status_error");
+  uiState.requestState.percent = Math.max(uiState.requestState.percent, 1);
+  if (uiState.requestState.stages[currentStage]) {
+    uiState.requestState.stages[currentStage] = { status: "error" };
+  }
+  renderRequestPanel();
+}
+
+function markRequestDone(message) {
+  REQUEST_STAGES.forEach((stage) => {
+    uiState.requestState.stages[stage] = { status: "completed" };
+  });
+  uiState.requestState.stage = "done";
+  uiState.requestState.percent = 100;
+  uiState.requestState.message = message || t("status_completed");
+  uiState.requestState.hadError = false;
+  renderRequestPanel();
+}
+
+function updateModelStatus(payload) {
+  const modelId = payload.model_id || payload.modelId;
+  if (!modelId) {
+    return;
+  }
+  uiState.requestState.models[modelId] = {
+    ...uiState.requestState.models[modelId],
+    ...payload,
+    label:
+      payload.label ||
+      (uiState.requestState.models[modelId] ? uiState.requestState.models[modelId].label : "") ||
+      modelId,
+    provider:
+      payload.provider ||
+      (uiState.requestState.models[modelId] ? uiState.requestState.models[modelId].provider : "") ||
+      "",
+    status:
+      payload.status ||
+      (uiState.requestState.models[modelId] ? uiState.requestState.models[modelId].status : "") ||
+      "pending",
+  };
+  if (payload.status === "error") {
+    uiState.requestState.message = payload.error || t("status_model_error");
+  }
+  renderRequestPanel();
 }
 
 function startAssistantDraft(prompt) {
@@ -635,6 +1116,10 @@ function startAssistantDraft(prompt) {
     judgeSummary: t("status_live_answer"),
     durationMs: null,
   });
+  uiState.requestState = createRequestState();
+  uiState.requestState.mode = modeSelect.value;
+  uiState.requestState.message = t("status_running");
+  setActiveStage("request_received", 2, t("status_running"));
   return assistantId;
 }
 
@@ -649,18 +1134,24 @@ function finalizeAssistantDraft(response) {
     confidence: response.confidence,
     models: extractModels(response),
     judgeSummary: response.judge_summary,
-    durationMs: response.metadata?.duration_ms ?? null,
+    durationMs: response.metadata && response.metadata.duration_ms != null ? response.metadata.duration_ms : null,
   }));
   uiState.latestResponse = response;
   uiState.latestWorkerResults = response.worker_results || [];
-  uiState.latestRouting = response.metadata?.routing || null;
+  uiState.latestRouting = response.metadata && response.metadata.routing ? response.metadata.routing : null;
   uiState.latestJudge = {
     summary: response.judge_summary,
     confidence: response.confidence,
     model: response.judge_model,
   };
+  Object.values(uiState.requestState.models).forEach((model) => {
+    if (!TERMINAL_MODEL_STATUSES.has(model.status)) {
+      model.status = "ok";
+    }
+  });
   uiState.currentStream = null;
   uiState.abortController = null;
+  markRequestDone(response.judge_summary || t("status_completed"));
   renderDeveloperTools();
   updateActionState();
 }
@@ -677,6 +1168,7 @@ function markAssistantError(message) {
       judgeSummary: message,
       durationMs: null,
     });
+    markRequestError(message);
     return;
   }
   updateMessage(uiState.currentStream.assistantId, () => ({
@@ -689,6 +1181,7 @@ function markAssistantError(message) {
   }));
   uiState.currentStream = null;
   uiState.abortController = null;
+  markRequestError(message);
   updateActionState();
 }
 
@@ -717,11 +1210,37 @@ async function readStream(response) {
 
 function handleStreamEvent(event) {
   if (event.event === "started") {
+    uiState.requestState.requestId =
+      event.data.request_id != null ? event.data.request_id : uiState.requestState.requestId;
+    uiState.requestState.mode = event.data.mode || uiState.requestState.mode;
+    seedModels(event.data.models || [], event.data.model_labels || []);
+    renderRequestPanel();
+    return;
+  }
+
+  if (event.event === "progress") {
+    setActiveStage(event.data.stage, event.data.percent, event.data.message);
+    if (event.data.stage === "judge_analysis") {
+      showStatus(t("request_states").judge_analysis);
+    }
+    if (event.data.stage === "done") {
+      showStatus(t("status_completed"));
+    }
+    return;
+  }
+
+  if (event.event === "model_status") {
+    updateModelStatus(event.data);
+    if (event.data.status === "error") {
+      showStatus(event.data.error || t("status_model_error"), true);
+    }
     return;
   }
 
   if (event.event === "answer_started") {
     showStatus(t("status_live_answer"));
+    updateModelStatus({ ...event.data, status: "running" });
+    setActiveStage("receiving_answers", Math.max(uiState.requestState.percent, 30), t("status_live_answer"));
     return;
   }
 
@@ -732,11 +1251,16 @@ function handleStreamEvent(event) {
     updateMessage(uiState.currentStream.assistantId, (message) => ({
       content: `${message.content}${event.data.delta}`,
     }));
+    scrollChatToBottom();
     return;
   }
 
   if (event.event === "worker_result") {
-    uiState.latestWorkerResults.push(event.data);
+    uiState.latestWorkerResults = [
+      ...uiState.latestWorkerResults.filter((item) => item.model_id !== event.data.model_id),
+      event.data,
+    ];
+    updateModelStatus(event.data);
     renderDeveloperTools();
     return;
   }
@@ -755,6 +1279,7 @@ function handleStreamEvent(event) {
 
   if (event.event === "cache_hit") {
     showStatus("Cache hit.");
+    setActiveStage("done", 100, "Cache hit.");
     return;
   }
 
@@ -769,16 +1294,6 @@ function handleStreamEvent(event) {
     markAssistantError(event.data.detail || t("status_error"));
     showStatus(event.data.detail || t("status_error"), true);
   }
-}
-
-function buildPayload() {
-  return {
-    prompt: promptInput.value.trim(),
-    mode: modeSelect.value,
-    use_cache: useCache.checked,
-    include_raw_outputs: developerModeToggle.checked,
-    debug: debugToggle.checked,
-  };
 }
 
 async function runPrompt(promptOverride = null) {
@@ -907,7 +1422,7 @@ async function executeCommand(rawInput) {
 
 function copyLatestAnswer() {
   const latestAssistant = latestAssistantMessage();
-  if (!latestAssistant?.content) {
+  if (!(latestAssistant && latestAssistant.content)) {
     return;
   }
   navigator.clipboard.writeText(latestAssistant.content).then(() => showStatus(t("copied_status")));
@@ -920,9 +1435,9 @@ function exportChat() {
   const payload = uiState.chat.map((item) => ({
     role: item.role,
     content: item.content,
-    confidence: item.confidence ?? null,
-    models: item.models ?? [],
-    judgeSummary: item.judgeSummary ?? null,
+    confidence: item.confidence != null ? item.confidence : null,
+    models: item.models || [],
+    judgeSummary: item.judgeSummary != null ? item.judgeSummary : null,
   }));
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -1028,11 +1543,16 @@ developerModeToggle.addEventListener("change", () => {
   showStatus(developerModeToggle.checked ? t("status_debug_on") : t("status_debug_off"));
 });
 
+function bootstrapRequestPanel() {
+  resetRequestState();
+}
+
 async function bootstrap() {
   setTheme(uiState.theme);
   setDeveloperMode(uiState.developerMode);
   setLanguage(uiState.lang);
   debugConsole.textContent = t("debug_console_empty");
+  bootstrapRequestPanel();
   renderChat();
   autosizePrompt();
   await Promise.all([fetchDiagnostics(), fetchModels(), fetchRecentLogs()]);

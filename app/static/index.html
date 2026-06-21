@@ -128,6 +128,34 @@
 
         <section id="status-banner" class="status-banner hidden"></section>
 
+        <section id="request-panel" class="request-panel">
+          <div class="request-panel-header">
+            <div class="request-status-block">
+              <p class="request-panel-kicker" data-i18n="system_status_title">System status</p>
+              <div class="request-status-row">
+                <span id="request-status-pill" class="system-pill idle">Ready to work</span>
+                <span id="request-status-text" class="request-status-text">Waiting for the next request.</span>
+              </div>
+            </div>
+            <div class="request-progress-meta">
+              <p class="request-panel-kicker" data-i18n="progress_title">Request progress</p>
+              <strong id="progress-percent">0%</strong>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <p id="progress-message" class="progress-message">Waiting for the next request.</p>
+
+          <div id="stage-list" class="stage-list"></div>
+
+          <div class="request-models-block">
+            <p class="request-panel-kicker" data-i18n="active_models_title">Active models</p>
+            <div id="active-models-list" class="active-models-list"></div>
+          </div>
+        </section>
+
         <section id="chat-thread" class="chat-thread" aria-live="polite"></section>
 
         <footer class="composer-shell">

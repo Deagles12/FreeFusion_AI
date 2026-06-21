@@ -141,8 +141,25 @@ class Orchestrator:
         available_providers = {name for name, state in provider_states.items() if state["available"]}
 
         if emit:
-            await emit("started", {"request_id": request_id, "mode": request.mode.value, "worker_count": 0, "models": []})
-            await emit("progress", {"request_id": request_id, "percent": 4, "stage": "queued", "message": "Request accepted."})
+            await emit(
+                "started",
+                {
+                    "request_id": request_id,
+                    "mode": request.mode.value,
+                    "worker_count": 0,
+                    "models": [],
+                    "model_labels": [],
+                },
+            )
+            await emit(
+                "progress",
+                {
+                    "request_id": request_id,
+                    "percent": 4,
+                    "stage": "request_received",
+                    "message": "Request accepted.",
+                },
+            )
             await emit(
                 "debug",
                 {
@@ -238,15 +255,37 @@ class Orchestrator:
                         "mode": current_mode.value,
                         "worker_count": len(workers),
                         "models": [item.id for item in workers],
+                        "model_labels": [item.label for item in workers],
                     },
                 )
                 await emit(
                     "progress",
                     {
                         "request_id": request_id,
-                        "percent": 10,
-                        "stage": "queued",
+                        "percent": 12,
+                        "stage": "launch_models",
                         "message": f"Routed to {len(workers)} model(s) for {route.query_type.value}.",
+                    },
+                )
+                for item in workers:
+                    await emit(
+                        "model_status",
+                        {
+                            "request_id": request_id,
+                            "model_id": item.id,
+                            "label": item.label,
+                            "provider": item.provider,
+                            "status": "pending",
+                            "routed_score": route.model_scores.get(item.id),
+                        },
+                    )
+                await emit(
+                    "progress",
+                    {
+                        "request_id": request_id,
+                        "percent": 20,
+                        "stage": "receiving_answers",
+                        "message": "Waiting for model outputs.",
                     },
                 )
 
@@ -299,8 +338,28 @@ class Orchestrator:
                     current_mode = next_mode
                     continue
 
+            if emit:
+                await emit(
+                    "progress",
+                    {
+                        "request_id": request_id,
+                        "percent": 84,
+                        "stage": "judge_analysis",
+                        "message": "Judge is comparing model outputs.",
+                    },
+                )
             judge_decision = await self._judge.evaluate(request.prompt, current_mode, worker_results)
             duration_ms = int((time.perf_counter() - started_at) * 1000)
+            if emit:
+                await emit(
+                    "progress",
+                    {
+                        "request_id": request_id,
+                        "percent": 94,
+                        "stage": "final_assembly",
+                        "message": "Building the final answer.",
+                    },
+                )
             response = self._build_response(
                 request=request,
                 response_mode=current_mode,
@@ -360,16 +419,39 @@ class Orchestrator:
         score_map: dict[str, float],
     ) -> list[WorkerResponse]:
         if emit and len(workers) == 1:
-            return [
-                await self._run_worker(
-                    workers[0],
-                    prompt,
-                    mode,
-                    request_id,
-                    score_map.get(workers[0].id),
-                    emit=emit,
-                )
-            ]
+            result = await self._run_worker(
+                workers[0],
+                prompt,
+                mode,
+                request_id,
+                score_map.get(workers[0].id),
+                emit=emit,
+            )
+            await emit("worker_result", result.model_dump())
+            await emit(
+                "model_status",
+                {
+                    "request_id": request_id,
+                    "model_id": result.model_id,
+                    "label": result.label,
+                    "provider": result.provider,
+                    "status": result.status,
+                    "latency_ms": result.latency_ms,
+                    "error": result.error,
+                    "skipped_reason": result.skipped_reason,
+                    "routed_score": result.routed_score,
+                },
+            )
+            await emit(
+                "progress",
+                {
+                    "request_id": request_id,
+                    "percent": 78,
+                    "stage": "receiving_answers",
+                    "message": "Workers completed: 1/1",
+                },
+            )
+            return [result]
 
         tasks = [
             asyncio.create_task(self._run_worker(model, prompt, mode, request_id, score_map.get(model.id)))
@@ -393,11 +475,25 @@ class Orchestrator:
             if emit:
                 await emit("worker_result", result.model_dump())
                 await emit(
+                    "model_status",
+                    {
+                        "request_id": request_id,
+                        "model_id": result.model_id,
+                        "label": result.label,
+                        "provider": result.provider,
+                        "status": result.status,
+                        "latency_ms": result.latency_ms,
+                        "error": result.error,
+                        "skipped_reason": result.skipped_reason,
+                        "routed_score": result.routed_score,
+                    },
+                )
+                await emit(
                     "progress",
                     {
                         "request_id": request_id,
                         "percent": 18 + int((completed_count / max(len(workers), 1)) * 56),
-                        "stage": "workers",
+                        "stage": "receiving_answers",
                         "message": f"Workers completed: {completed_count}/{len(workers)}",
                     },
                 )
@@ -472,6 +568,18 @@ class Orchestrator:
         await self._store.increment_model_usage(model.id)
         start = time.perf_counter()
         system_prompt = model.system_prompt or worker_prompt(mode)
+        if emit:
+            await emit(
+                "model_status",
+                {
+                    "request_id": request_id,
+                    "model_id": model.id,
+                    "label": model.label,
+                    "provider": model.provider,
+                    "status": "running",
+                    "routed_score": routed_score,
+                },
+            )
         if emit and provider.supports_streaming():
             try:
                 result = await self._run_streaming_worker(
