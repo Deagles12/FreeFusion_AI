@@ -22,6 +22,9 @@ class BaseProvider(ABC):
     async def check_availability(self) -> tuple[bool, str | None]:
         return True, None
 
+    async def is_model_available(self, model: ModelDescriptor) -> tuple[bool, str | None]:
+        return True, None
+
     def supports_streaming(self) -> bool:
         return False
 

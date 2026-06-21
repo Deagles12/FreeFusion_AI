@@ -537,6 +537,20 @@ class Orchestrator:
             await self._store.log_model_result(request_id, result)
             return result
 
+        model_available, model_unavailable_reason = await provider.is_model_available(model)
+        if not model_available:
+            result = WorkerResponse(
+                model_id=model.id,
+                label=model.label,
+                provider=model.provider,
+                status="skipped",
+                error=model_unavailable_reason or f"Model '{model.model}' is unavailable.",
+                skipped_reason="model_unavailable",
+                routed_score=routed_score,
+            )
+            await self._store.log_model_result(request_id, result)
+            return result
+
         allowed, circuit_reason = self._reliability.can_attempt(model.id)
         if not allowed:
             result = WorkerResponse(
