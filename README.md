@@ -1,4 +1,4 @@
-# Deagles AI
+# FreeFusion AI (Deagles AI)
 
 Deagles AI is a FastAPI multi-model assistant that:
 
@@ -39,7 +39,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-2. Review `.env` and fill in the keys you want to use.
+2. Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`; Linux/macOS: `cp .env.example .env`). Fill in only the provider keys you intend to use. Never commit `.env`.
 
 3. Review `config/models.json` and enable only the models that are actually available to you.
 
@@ -160,6 +160,10 @@ Windows PowerShell:
 .\scripts\run-api.ps1
 .\scripts\run-bot.ps1
 ```
+
+## Security and deployment
+
+This is a self-hosted development project. Keep the API and Ollama endpoints on loopback or a trusted private network unless you add authentication, TLS and appropriate rate limits. Prompts may be sent to configured cloud providers and request data may be stored in local SQLite or logs. Use the local mode and review provider configuration for sensitive workloads. The judge stage is a synthesis heuristic, not a guarantee of factual correctness.
 
 ## Docker
 
