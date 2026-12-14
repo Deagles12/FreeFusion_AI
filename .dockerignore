@@ -1,0 +1,10 @@
+**
+!requirements*.txt
+!app/
+!app/**
+!config/
+!config/models.json
+**/__pycache__/
+**/.env*
+**/*.db
+**/*.log

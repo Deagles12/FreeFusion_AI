@@ -1,7 +1,5 @@
 import shutil
 
-import httpx
-
 from app.config import Settings
 from app.services.model_registry import ModelRegistry
 from app.services.providers.base import BaseProvider
@@ -19,14 +17,6 @@ class RuntimeDiagnostics:
         self._providers = providers or {}
 
     async def collect(self) -> dict:
-        ollama_reachable = False
-        try:
-            async with httpx.AsyncClient(timeout=2.5) as client:
-                response = await client.get(f"{self._settings.ollama_base_url.rstrip('/')}/api/tags")
-                ollama_reachable = response.status_code == 200
-        except httpx.HTTPError:
-            ollama_reachable = False
-
         provider_states: dict[str, dict[str, str | bool | None]] = {}
         for name, provider in self._providers.items():
             available, reason = await provider.check_availability()
@@ -36,8 +26,13 @@ class RuntimeDiagnostics:
         routable_judge_models: list[str] = []
         if self._registry:
             for model in self._registry.all_models():
-                provider_available = provider_states.get(model.provider, {}).get("available", True)
+                provider_available = provider_states.get(model.provider, {}).get("available", False)
                 if not model.enabled or not provider_available:
+                    continue
+                if not self._settings.allow_paid_models and not model.free_tier_only:
+                    continue
+                installed, _ = await self._providers[model.provider].is_model_available(model)
+                if not installed:
                     continue
                 if model.has_role("worker"):
                     routable_worker_models.append(model.id)
@@ -50,7 +45,7 @@ class RuntimeDiagnostics:
                 "docker": shutil.which("docker") is not None,
             },
             "services": {
-                "ollama_api_reachable": ollama_reachable,
+                "ollama_api_reachable": provider_states.get("ollama", {}).get("available", False),
                 "routing_ready": bool(routable_worker_models),
             },
             "api_keys": {

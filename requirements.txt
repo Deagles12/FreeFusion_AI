@@ -1,9 +1,5 @@
-fastapi
-httpx
-pydantic
-pydantic-settings
+-r requirements-api.txt
 accelerate
 sentencepiece
 torch
 transformers
-uvicorn[standard]

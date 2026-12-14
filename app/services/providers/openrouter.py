@@ -50,7 +50,7 @@ class OpenRouterProvider(BaseProvider):
                 headers=headers,
             )
         if response.status_code >= 400:
-            raise ProviderError(f"OpenRouter error {response.status_code}: {response.text[:200]}")
+            raise ProviderError(f"OpenRouter error {response.status_code}")
 
         payload = response.json()
         choice = (payload.get("choices") or [{}])[0]

@@ -31,17 +31,17 @@ Deagles AI is a FastAPI multi-model assistant that:
 
 ## Quick start
 
-1. Create a virtual environment and install dependencies:
+1. Create a Python 3.11 virtual environment (PowerShell below; on Linux/macOS activate with `source .venv/bin/activate`). Use requirements-api.txt for Ollama/cloud or requirements.txt to include Transformers:
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+python -m pip install -r requirements-api.txt
 ```
 
 2. Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`; Linux/macOS: `cp .env.example .env`). Fill in only the provider keys you intend to use. Never commit `.env`.
 
-3. Review `config/models.json` and enable only the models that are actually available to you.
+3. For local use, start Ollama, run `ollama pull qwen2.5:7b` and select local mode. Review `config/models.json` and enable only the models that are actually available to you.
 
 4. Start the server:
 
@@ -178,3 +178,29 @@ Run API plus bundled Ollama service:
 ```bash
 docker compose --profile ollama up --build
 ```
+
+Copy `.env.example` to `.env` before either Compose command. In a second terminal use
+`docker compose --profile ollama exec ollama ollama pull qwen2.5:7b` after reviewing the model terms.
+Open `http://127.0.0.1:8000/api/diagnostics` and verify the worker is routable.
+Ollama tag checks are cached for 15 seconds. The image health check only covers API liveness.
+For an external Ollama set `DOCKER_OLLAMA_URL` in `.env` to an address reachable from the container.
+To include Transformers in the image set `FREEFUSION_REQUIREMENTS=requirements.txt` and rebuild.
+
+## Provider and budget notes
+
+Cloud entries are disabled by default. The [OpenRouter free router](https://openrouter.ai/openrouter/free)
+selects from available free models. Google [deprecated 2.5 Flash](https://ai.google.dev/gemini-api/docs/deprecations);
+the replacement requires explicit paid-model opt-in here. Confirm pricing, limits and data policies before enabling.
+Presence of credentials is not proof of access. No model weights are included;
+review each provider's model and distribution terms before downloading or redistributing.
+
+Routing budgets are estimates, not billing caps. At least one worker may be selected even when over budget.
+`metadata.reported_worker_tokens` sums available worker input and output counts for this request only;
+it excludes judge calls, failed attempts and unreported usage. Cache hits report zero, even if
+the original worker records remain visible. Replacing model weights under an unchanged tag or switching
+accounts can leave stale cached answers. Disable caching for those requests or use a separate database.
+
+## Verification
+
+Run `python -m unittest discover -s tests -v` after installing the API requirements.
+Tests exercise the web app and SQLite locally with mocked model calls; they do not check cloud access or model quality.

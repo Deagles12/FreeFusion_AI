@@ -46,11 +46,11 @@ class GeminiProvider(BaseProvider):
         async with httpx.AsyncClient(timeout=self._settings.request_timeout_seconds) as client:
             response = await client.post(
                 f"{self._settings.gemini_base_url.rstrip('/')}/{model_name}:generateContent",
-                params={"key": self._settings.gemini_api_key},
+                headers={"x-goog-api-key": self._settings.gemini_api_key},
                 json=body,
             )
         if response.status_code >= 400:
-            raise ProviderError(f"Gemini error {response.status_code}: {response.text[:200]}")
+            raise ProviderError(f"Gemini error {response.status_code}")
 
         payload = response.json()
         candidates = payload.get("candidates") or [{}]

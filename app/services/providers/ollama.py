@@ -10,11 +10,11 @@ class OllamaProvider(BaseProvider):
     def __init__(self, settings: Settings):
         self._settings = settings
         self._tags_cache: set[str] = set()
-        self._tags_cache_at = 0.0
+        self._tags_cache_at = float('-inf')
 
     async def _fetch_tags(self, force: bool = False) -> set[str]:
         now = time.monotonic()
-        if not force and self._tags_cache and (now - self._tags_cache_at) < 15:
+        if not force and (now - self._tags_cache_at) < 15:
             return self._tags_cache
 
         async with httpx.AsyncClient(timeout=2.5) as client:
@@ -29,17 +29,17 @@ class OllamaProvider(BaseProvider):
 
     async def check_availability(self) -> tuple[bool, str | None]:
         try:
-            await self._fetch_tags(force=True)
+            await self._fetch_tags()
             return True, None
-        except httpx.HTTPError as exc:
-            return False, str(exc)
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+            return False, "Unable to load Ollama model list."
 
     async def is_model_available(self, model: ModelDescriptor) -> tuple[bool, str | None]:
         try:
             tags = await self._fetch_tags()
-        except httpx.HTTPError as exc:
-            return False, str(exc)
-        if model.model in tags:
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+            return False, "Unable to load Ollama model list."
+        if model.model in tags or (":" not in model.model.rsplit("/", 1)[-1] and model.model + ":latest" in tags):
             return True, None
         return False, f"Model '{model.model}' is not installed in Ollama."
 
@@ -71,7 +71,7 @@ class OllamaProvider(BaseProvider):
                 json=body,
             )
         if response.status_code >= 400:
-            raise ProviderError(f"Ollama error {response.status_code}: {response.text[:200]}")
+            raise ProviderError(f"Ollama error {response.status_code}")
 
         payload = response.json()
         message = payload.get("message", {})

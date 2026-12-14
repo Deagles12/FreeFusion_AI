@@ -126,7 +126,7 @@
           </div>
         </header>
 
-        <section id="status-banner" class="status-banner hidden"></section>
+        <section id="status-banner" role="alert" class="status-banner hidden"></section>
 
         <section id="request-panel" class="request-panel">
           <div class="request-panel-header">
@@ -134,7 +134,7 @@
               <p class="request-panel-kicker" data-i18n="system_status_title">System status</p>
               <div class="request-status-row">
                 <span id="request-status-pill" class="system-pill idle">Ready to work</span>
-                <span id="request-status-text" class="request-status-text">Waiting for the next request.</span>
+                <span id="request-status-text" role="status" class="request-status-text">Waiting for the next request.</span>
               </div>
             </div>
             <div class="request-progress-meta">
@@ -156,7 +156,7 @@
           </div>
         </section>
 
-        <section id="chat-thread" class="chat-thread" aria-live="polite"></section>
+        <section id="chat-thread" class="chat-thread" aria-label="Chat"></section>
 
         <footer class="composer-shell">
           <form id="chat-form" class="composer">

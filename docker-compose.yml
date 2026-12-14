@@ -1,13 +1,18 @@
 services:
   deagles-api:
-    build: .
+    build:
+      context: .
+      args:
+        REQUIREMENTS: ${FREEFUSION_REQUIREMENTS:-requirements-api.txt}
+    environment:
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_URL:-http://ollama:11434}
     ports:
       - "127.0.0.1:8000:8000"
     env_file:
       - .env
     volumes:
       - ./data:/app/data
-      - ./config:/app/config
+      - ./config:/app/config:ro
 
   ollama:
     image: ollama/ollama:latest

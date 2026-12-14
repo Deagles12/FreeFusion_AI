@@ -38,6 +38,13 @@ class Orchestrator:
         self._judge = judge
         self._router = router
         self._reliability = reliability
+        self._cache_scope = stable_hash([
+            "v2", str(settings.allow_paid_models),
+            *[m.model_dump_json() for m in registry.all_models()],
+            str(settings.token_budget_fast), str(settings.token_budget_balanced),
+            str(settings.token_budget_deep), str(settings.token_budget_local),
+            settings.ollama_base_url, settings.openrouter_base_url, settings.gemini_base_url,
+        ])
         self._logger = logging.getLogger("deagles.orchestrator")
 
     async def chat(self, request: ChatRequest) -> ChatResponse:
@@ -52,8 +59,8 @@ class Orchestrator:
         async def runner() -> None:
             try:
                 await self._execute_request(request, emit=emit)
-            except Exception as exc:  # noqa: BLE001
-                await emit("error", {"detail": str(exc)})
+            except Exception:
+                await emit("error", {"detail": "Chat processing failed."})
             finally:
                 await queue.put(None)
 
@@ -97,7 +104,7 @@ class Orchestrator:
                             update={
                                 "cached": True,
                                 "metadata": {
-                                    **cached.metadata,
+                                    **cached.metadata, "reported_worker_tokens": 0,
                                     "request_id": request_id,
                                     "duration_ms": duration_ms,
                                     "debug_enabled": request.debug,
@@ -110,7 +117,7 @@ class Orchestrator:
                     update={
                         "cached": True,
                         "metadata": {
-                            **cached.metadata,
+                            **cached.metadata, "reported_worker_tokens": 0,
                             "request_id": request_id,
                             "duration_ms": duration_ms,
                             "debug_enabled": request.debug,
@@ -139,6 +146,13 @@ class Orchestrator:
         all_worker_results: list[WorkerResponse] = []
         provider_states = await self._collect_provider_availability()
         available_providers = {name for name, state in provider_states.items() if state["available"]}
+
+        unavailable_models = set()
+        for model in self._registry.all_models():
+            if model.enabled and model.provider == "ollama" and model.provider in available_providers:
+                installed, _ = await self._providers[model.provider].is_model_available(model)
+                if not installed:
+                    unavailable_models.add(model.id)
 
         if emit:
             await emit(
@@ -177,6 +191,7 @@ class Orchestrator:
                 token_budget=request.token_budget,
                 downgraded_from=attempted_modes,
                 available_providers=available_providers,
+                unavailable_models=unavailable_models,
             )
             if emit:
                 await emit(
@@ -300,7 +315,7 @@ class Orchestrator:
             all_worker_results.extend(worker_results)
             successful_workers = len([item for item in worker_results if item.status == "ok"])
 
-            if self._reliability.should_downgrade(current_mode, successful_workers):
+            if successful_workers < len(workers) and self._reliability.should_downgrade(current_mode, successful_workers):
                 next_mode = self._reliability.next_mode(current_mode)
                 if next_mode is not None:
                     attempted_modes.append(current_mode)
@@ -348,7 +363,7 @@ class Orchestrator:
                         "message": "Judge is comparing model outputs.",
                     },
                 )
-            judge_decision = await self._judge.evaluate(request.prompt, current_mode, worker_results)
+            judge_decision = await self._judge.evaluate(request.prompt, current_mode, worker_results, judge_model)
             duration_ms = int((time.perf_counter() - started_at) * 1000)
             if emit:
                 await emit(
@@ -611,7 +626,7 @@ class Orchestrator:
             except Exception:
                 pass
 
-        provider_result, attempts, last_error = await self._reliability.call_with_retry(
+        provider_result, attempts, _ = await self._reliability.call_with_retry(
             model.id,
             lambda: provider.generate(
                 model=model,
@@ -621,7 +636,7 @@ class Orchestrator:
             ),
         )
         latency_ms = int((time.perf_counter() - start) * 1000)
-        if provider_result is not None:
+        if provider_result is not None and provider_result.text.strip():
             result = WorkerResponse(
                 model_id=model.id,
                 label=model.label,
@@ -641,7 +656,7 @@ class Orchestrator:
                 provider=model.provider,
                 status="error",
                 latency_ms=latency_ms,
-                error=str(last_error) if last_error else "Unknown model failure.",
+                error="Model request failed.",
                 attempts=attempts,
                 routed_score=routed_score,
             )
@@ -687,12 +702,15 @@ class Orchestrator:
             )
 
         latency_ms = int((time.perf_counter() - started_at) * 1000)
+        text = "".join(chunks).strip()
+        if not text:
+            raise ValueError("Empty stream")
         return WorkerResponse(
             model_id=model.id,
             label=model.label,
             provider=model.provider,
             status="ok",
-            text="".join(chunks).strip(),
+            text=text,
             latency_ms=latency_ms,
             attempts=1,
             routed_score=routed_score,
@@ -754,6 +772,9 @@ class Orchestrator:
                 "attempted_modes": [item.value for item in attempted_modes],
                 "routing": route.model_dump(mode="json") if hasattr(route, "model_dump") else route,
                 "worker_count": len(worker_results),
+                "reported_worker_tokens": sum(
+                    (w.prompt_tokens or 0) + (w.completion_tokens or 0) for w in worker_results
+                ),
                 "successful_workers": len([item for item in worker_results if item.status == "ok"]),
                 "token_budget": route.token_budget if hasattr(route, "token_budget") else request.token_budget,
             },
@@ -762,6 +783,7 @@ class Orchestrator:
     def _build_cache_key(self, request: ChatRequest) -> str:
         return stable_hash(
             [
+                self._cache_scope,
                 request.prompt,
                 request.mode.value,
                 str(request.include_raw_outputs),

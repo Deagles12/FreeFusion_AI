@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Mode(str, Enum):
@@ -26,6 +26,13 @@ class Complexity(str, Enum):
 
 class ChatRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
+    @field_validator("prompt")
+    @classmethod
+    def require_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Prompt cannot be blank")
+        return value
+
     mode: Mode = Mode.BALANCED
     use_cache: bool = True
     include_raw_outputs: bool = True

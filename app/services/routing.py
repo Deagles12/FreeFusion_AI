@@ -25,6 +25,7 @@ class RoutingService:
         token_budget: int | None,
         downgraded_from: list[Mode] | None = None,
         available_providers: set[str] | None = None,
+        unavailable_models: set[str] | None = None,
     ) -> tuple[RoutingDecision, list[ModelDescriptor], ModelDescriptor | None]:
         query_type = self.classify_query_type(prompt)
         complexity = self.classify_complexity(prompt, query_type)
@@ -33,6 +34,11 @@ class RoutingService:
         candidates = self._registry.candidate_workers(requested_mode)
         if available_providers is not None:
             candidates = [item for item in candidates if item.provider in available_providers]
+
+        if unavailable_models:
+            candidates = [item for item in candidates if item.id not in unavailable_models]
+            if judge and judge.id in unavailable_models:
+                judge = None
 
         scored: list[tuple[float, ModelDescriptor]] = []
         for model in candidates:
@@ -87,6 +93,8 @@ class RoutingService:
 
     def classify_query_type(self, prompt: str) -> QueryType:
         lowered = prompt.lower()
+        if re.search(r"\bapi\b", lowered):
+            return QueryType.CODING
         if any(
             token in lowered
             for token in [
@@ -98,7 +106,6 @@ class RoutingService:
                 "sql",
                 "python",
                 "javascript",
-                "api",
                 "regex",
                 "код",
                 "помилка",
@@ -170,7 +177,10 @@ class RoutingService:
     ) -> int:
         prompt_estimate = max(80, math.ceil(len(prompt) / 4))
         worker_total = sum(prompt_estimate + item.max_tokens for item in workers)
-        judge_total = (prompt_estimate + judge.max_tokens) if judge else 0
+        # JudgeService synthesizes locally without inference for a single answer.
+        judge_total = 0
+        if len(workers) > 1 and judge and judge.provider != "local_transformers":
+            judge_total = prompt_estimate + sum(w.max_tokens for w in workers) + judge.max_tokens
         return worker_total + judge_total
 
     def _target_worker_count(self, complexity: Complexity, mode: Mode) -> int:

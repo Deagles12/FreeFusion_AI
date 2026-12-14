@@ -1,22 +1,18 @@
 import re
 from collections import defaultdict
 
-from app.schemas import Citation, JudgeDecision, Mode, UsedFact, WorkerResponse
-from app.services.model_registry import ModelRegistry
+from app.schemas import Citation, ModelDescriptor, JudgeDecision, Mode, UsedFact, WorkerResponse
 from app.services.prompts import JUDGE_SYSTEM_PROMPT, build_judge_prompt
-from app.services.providers.base import BaseProvider, ProviderError
+from app.services.providers.base import BaseProvider
 from app.utils import clamp_confidence, extract_json_object
 
 
 class JudgeService:
-    def __init__(self, registry: ModelRegistry, providers: dict[str, BaseProvider]):
-        self._registry = registry
+    def __init__(self, providers: dict[str, BaseProvider]):
         self._providers = providers
 
-    async def evaluate(self, prompt: str, mode: Mode, worker_results: list[WorkerResponse]) -> JudgeDecision:
-        provider_states = await self._provider_availability()
-        available_providers = {name for name, is_available in provider_states.items() if is_available}
-        judge_model = self._registry.get_judge(mode, available_providers)
+    async def evaluate(self, prompt: str, mode: Mode, worker_results: list[WorkerResponse],
+                       judge_model: ModelDescriptor | None = None) -> JudgeDecision:
         successful = [item for item in worker_results if item.status == "ok" and item.text.strip()]
 
         if len(successful) <= 1:
@@ -25,22 +21,22 @@ class JudgeService:
         if judge_model and judge_model.provider == "local_transformers":
             return self._heuristic_judge(successful)
 
-        if judge_model and successful:
+        if judge_model:
             provider = self._providers.get(judge_model.provider)
             if provider:
                 try:
                     raw = await provider.generate(
                         model=judge_model,
-                        prompt=build_judge_prompt(prompt, mode, worker_results),
+                        prompt=build_judge_prompt(prompt, mode, successful),
                         system_prompt=JUDGE_SYSTEM_PROMPT,
                         json_mode=True,
                     )
                     payload = extract_json_object(raw.text)
-                    if payload:
+                    if payload and isinstance(payload.get("final_answer"), str) and payload["final_answer"].strip():
                         conflicts = [
                             str(item).strip() for item in payload.get("conflicts", []) if str(item).strip()
                         ]
-                        used_facts = self._parse_used_facts(payload.get("used_facts", []), worker_results)
+                        used_facts = self._parse_used_facts(payload.get("used_facts", []), successful)
                         rejected_parts = [
                             str(item).strip()
                             for item in payload.get("rejected_parts", [])
@@ -58,22 +54,15 @@ class JudgeService:
                             rankings=[
                                 str(item).strip()
                                 for item in payload.get("rankings", [])
-                                if str(item).strip()
+                                if str(item).strip() in {w.model_id for w in successful}
                             ],
-                            citations=self._parse_citations(payload.get("citations", []), worker_results),
+                            citations=self._parse_citations(payload.get("citations", []), successful),
                             judge_model=judge_model.id,
                         )
-                except (ProviderError, ValueError, TypeError, Exception):
+                except Exception:
                     pass
 
         return self._heuristic_judge(successful)
-
-    async def _provider_availability(self) -> dict[str, bool]:
-        states: dict[str, bool] = {}
-        for name, provider in self._providers.items():
-            available, _ = await provider.check_availability()
-            states[name] = available
-        return states
 
     def _heuristic_judge(self, successful: list[WorkerResponse]) -> JudgeDecision:
         if not successful:
@@ -257,7 +246,7 @@ class JudgeService:
                 continue
             model_id = str(item.get("source_model_id", "")).strip()
             text = str(item.get("text", "")).strip()
-            if not model_id or not text:
+            if model_id not in labels or not text:
                 continue
             parsed.append(
                 UsedFact(
