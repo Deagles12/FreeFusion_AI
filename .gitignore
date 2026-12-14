@@ -5,3 +5,14 @@ __pycache__/
 venv/
 .env
 data/
+
+# Local credentials and runtime data
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+*.biprivatekey
+*.sqlite
+*.sqlite3
+*.log
